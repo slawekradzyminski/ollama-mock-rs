@@ -1,6 +1,7 @@
 //! Library half of the crate: `main.rs` only starts the server, so tests can
 //! build the same `Router` and call it in memory.
 
+pub mod chat;
 pub mod config;
 pub mod duration;
 pub mod error;
@@ -8,6 +9,7 @@ pub mod generate;
 mod handlers;
 pub mod models;
 pub mod scenarios;
+pub mod stream;
 pub mod tokens;
 
 use axum::Router;
@@ -31,7 +33,7 @@ pub fn app(state: AppState) -> Router {
     Router::new()
         .route("/api/version", get(handlers::version))
         .route("/api/generate", post(generate::generate))
-        // TODO(lesson 5): .route("/api/chat", post(handlers::chat))
+        .route("/api/chat", post(chat::chat))
         // TODO(lesson 6): .route("/api/chat/tools", post(handlers::chat_tools))
         //                 .route("/api/chat/tools/definitions", get(handlers::tool_definitions))
         .with_state(Arc::new(state))

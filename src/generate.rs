@@ -1,27 +1,22 @@
 //! `POST /api/generate`. Compare with `GenerateService.java`.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use axum::Json;
-use axum::body::Body;
 use axum::extract::State;
 use axum::extract::rejection::JsonRejection;
-use axum::http::header;
 use axum::response::{IntoResponse, Response};
-use chrono::{SecondsFormat, Utc};
-use futures_util::{StreamExt, stream};
 use serde::{Deserialize, Serialize};
 
 use crate::AppState;
 use crate::error::ApiError;
 use crate::scenarios::{Chunk, ScenarioSet};
-use crate::tokens::{printable, tokenize};
-
-/// Content type of a streamed reply: one JSON object per line.
-pub const NDJSON: &str = "application/x-ndjson";
+use crate::stream::{
+    Piece, StreamedReply, has_text, ndjson, now, scenario_pieces, supported_prompts, text_pieces,
+};
 
 const UNSUPPORTED_PROMPT: &str = "Sorry, only these prompts are supported for this endpoint:";
+const NO_SCENARIOS: &str = "(no scenarios configured)";
 const NO_FINAL_RESPONSE: &str = "This scenario does not have a final response configured yet.";
 
 /// Request body. Fields Ollama clients also send (`system`, `format`,
@@ -43,7 +38,7 @@ pub struct GenerateRequest {
 }
 
 /// Ollama streams unless the client sends `"stream": false`.
-fn streams_by_default() -> bool {
+pub(crate) fn streams_by_default() -> bool {
     true
 }
 
@@ -99,7 +94,10 @@ pub async fn generate(
         return Ok(Json(body).into_response());
     }
 
-    let pieces = pieces(scenarios, &request.prompt, request.think);
+    let pieces = match scenarios.find(&request.prompt) {
+        Some(scenario) => scenario_pieces(scenario, request.think),
+        None => text_pieces(&unsupported_prompt(scenarios)),
+    };
     tracing::info!(
         model,
         think = request.think,
@@ -107,96 +105,42 @@ pub async fn generate(
         "[generate-stream] {:?}",
         request.prompt
     );
-    // The body outlives this function, so it must own everything it uses:
-    // `model` borrows from `state` and `request`, hence `to_string`.
-    let body = ndjson_stream(model.to_string(), pieces, state.config.token_delay);
-    Ok(([(header::CONTENT_TYPE, NDJSON)], body).into_response())
+    // `model` borrows from `state` and `request`; the stream needs its own copy.
+    Ok(ndjson::<GenerateResponse>(
+        model.to_string(),
+        pieces,
+        state.config.token_delay,
+    ))
 }
 
-/// One token of a streamed reply, before it becomes a JSON line.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Piece {
-    Thinking(String),
-    Response(String),
-}
-
-/// Every token to stream for `prompt`, in order: per chunk, its thinking
-/// tokens when `think` is on, then its response tokens. An unknown prompt
-/// streams the list of supported prompts.
-fn pieces(scenarios: &ScenarioSet, prompt: &str, think: bool) -> Vec<Piece> {
-    // Enum variants are functions too: `Piece::Response` is `fn(String) -> Piece`.
-    let tokens = |text: &str, piece: fn(String) -> Piece| -> Vec<Piece> {
-        tokenize(text)
-            .into_iter()
-            .map(str::to_owned)
-            .map(piece)
-            .collect()
-    };
-
-    let Some(scenario) = scenarios.find(prompt) else {
-        return tokens(&unsupported_prompt(scenarios), Piece::Response);
-    };
-    let mut pieces = Vec::new();
-    for chunk in &scenario.chunks {
-        match chunk {
-            Chunk::Thinking(text) if think && has_text(text) => {
-                pieces.extend(tokens(text, Piece::Thinking));
-            }
-            Chunk::Response(text) if has_text(text) => {
-                pieces.extend(tokens(text, Piece::Response));
-            }
-            _ => {}
+impl StreamedReply for GenerateResponse {
+    fn token(model: &str, piece: Piece) -> Self {
+        let (response, thinking) = match piece {
+            Piece::Response(text) => (Some(text), None),
+            Piece::Thinking(text) => (None, Some(text)),
+        };
+        Self {
+            model: model.to_string(),
+            created_at: now(),
+            response,
+            thinking,
+            done: false,
+            context: None,
+            total_duration: None,
         }
     }
-    pieces
-}
 
-/// The streamed body: each piece as a JSON line after `delay`, then a final
-/// `done: true` line without delay. If the client disconnects, axum drops the
-/// stream, which also cancels the pending sleep.
-fn ndjson_stream(model: String, pieces: Vec<Piece>, delay: Duration) -> Body {
-    let tokens = stream::iter(pieces).then(move |piece| async move {
-        if !delay.is_zero() {
-            tokio::time::sleep(delay).await;
+    fn done(model: &str) -> Self {
+        Self {
+            model: model.to_string(),
+            created_at: now(),
+            response: None,
+            thinking: None,
+            done: true,
+            context: None,
+            total_duration: None,
         }
-        Some(piece)
-    });
-    let done = stream::once(async { None });
-
-    let lines = tokens.chain(done).map(move |piece| {
-        if let Some(Piece::Thinking(text) | Piece::Response(text)) = &piece {
-            tracing::debug!("[generate-stream] token {}", printable(text));
-        }
-        ndjson_line(&streamed(&model, piece))
-    });
-    Body::from_stream(lines)
-}
-
-/// The response object for one streamed piece, or the final one for `None`.
-fn streamed(model: &str, piece: Option<Piece>) -> GenerateResponse {
-    let done = piece.is_none();
-    let (response, thinking) = match piece {
-        Some(Piece::Response(text)) => (Some(text), None),
-        Some(Piece::Thinking(text)) => (None, Some(text)),
-        None => (None, None),
-    };
-    GenerateResponse {
-        model: model.to_string(),
-        created_at: now(),
-        response,
-        thinking,
-        done,
-        context: None,
-        total_duration: None,
     }
-}
-
-/// `chunk` as JSON plus a newline. Serializing this struct cannot fail, but
-/// the stream still passes a `Result` on instead of panicking.
-fn ndjson_line(chunk: &GenerateResponse) -> Result<Vec<u8>, serde_json::Error> {
-    let mut line = serde_json::to_vec(chunk)?;
-    line.push(b'\n');
-    Ok(line)
 }
 
 /// The whole answer to `prompt`: the last response chunk, plus every thinking
@@ -231,26 +175,9 @@ fn reply(scenarios: &ScenarioSet, prompt: &str, think: bool) -> (String, Option<
     (response, thinking)
 }
 
-/// The message listing every supported prompt, one `- ` line each.
+/// The message listing every supported prompt.
 fn unsupported_prompt(scenarios: &ScenarioSet) -> String {
-    if scenarios.is_empty() {
-        return format!("{UNSUPPORTED_PROMPT} (no scenarios configured)");
-    }
-    let list: Vec<String> = scenarios
-        .prompts()
-        .map(|prompt| format!("- {prompt}"))
-        .collect();
-    format!("{UNSUPPORTED_PROMPT}\n{}", list.join("\n"))
-}
-
-fn has_text(text: &str) -> bool {
-    !text.trim().is_empty()
-}
-
-/// UTC time with a `Z` and only as many fraction digits as needed, like Java's
-/// `OffsetDateTime.now(ZoneOffset.UTC).toString()`.
-pub(crate) fn now() -> String {
-    Utc::now().to_rfc3339_opts(SecondsFormat::AutoSi, true)
+    supported_prompts(scenarios, UNSUPPORTED_PROMPT, NO_SCENARIOS)
 }
 
 #[cfg(test)]
@@ -317,60 +244,9 @@ mod tests {
     }
 
     #[test]
-    fn says_so_when_there_are_no_scenarios() {
-        assert_eq!(
-            unsupported_prompt(&ScenarioSet::default()),
-            "Sorry, only these prompts are supported for this endpoint: (no scenarios configured)"
-        );
-    }
-
-    #[test]
-    fn streams_thinking_then_response_tokens_per_chunk() {
-        let thinking = |text: &str| Piece::Thinking(text.into());
-        let response = |text: &str| Piece::Response(text.into());
-
-        assert_eq!(
-            pieces(&scenarios(), "Plan", true),
-            [
-                thinking("Reading"),
-                thinking("."),
-                thinking(" "),
-                response("Draft"),
-                thinking("Checking"),
-                thinking("."),
-                response("Final"),
-            ]
-        );
-    }
-
-    #[test]
-    fn skips_thinking_tokens_unless_asked() {
-        assert_eq!(
-            pieces(&scenarios(), "Plan", false),
-            [
-                Piece::Response("Draft".into()),
-                Piece::Response("Final".into())
-            ]
-        );
-    }
-
-    #[test]
-    fn streams_the_supported_prompts_for_an_unknown_one() {
-        let text: String = pieces(&scenarios(), "nope", true)
-            .into_iter()
-            .map(|piece| match piece {
-                Piece::Response(text) => text,
-                Piece::Thinking(_) => panic!("no thinking for an unknown prompt"),
-            })
-            .collect();
-
-        assert_eq!(text, unsupported_prompt(&scenarios()));
-    }
-
-    #[test]
-    fn marks_only_the_final_object_as_done() {
-        let token = streamed("m", Some(Piece::Response("Hi".into())));
-        let last = streamed("m", None);
+    fn marks_only_the_final_line_as_done() {
+        let token = GenerateResponse::token("m", Piece::Response("Hi".into()));
+        let last = GenerateResponse::done("m");
 
         assert_eq!((token.response.as_deref(), token.done), (Some("Hi"), false));
         assert_eq!(
@@ -380,20 +256,10 @@ mod tests {
     }
 
     #[test]
-    fn writes_one_json_object_per_line() {
-        let line = String::from_utf8(ndjson_line(&streamed("m", None)).unwrap()).unwrap();
-
-        assert!(line.ends_with("}\n"), "{line:?}");
-        assert_eq!(line.lines().count(), 1);
-    }
-
-    #[test]
-    fn formats_time_in_utc_with_a_z() {
-        let time = now();
-        assert!(time.ends_with('Z'), "{time}");
-        assert!(
-            chrono::DateTime::parse_from_rfc3339(&time).is_ok(),
-            "{time}"
+    fn says_so_when_there_are_no_scenarios() {
+        assert_eq!(
+            unsupported_prompt(&ScenarioSet::default()),
+            "Sorry, only these prompts are supported for this endpoint: (no scenarios configured)"
         );
     }
 }

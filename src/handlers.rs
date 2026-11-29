@@ -21,6 +21,6 @@ pub async fn version(State(state): State<Arc<AppState>>) -> Json<VersionResponse
     Json(VersionResponse {
         version: state.config.version.clone(),
         mock_model: state.config.default_model.clone(),
-        timestamp: crate::generate::now(),
+        timestamp: crate::stream::now(),
     })
 }
