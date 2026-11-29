@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use crate::duration::{ParseDurationError, parse_duration};
+use crate::models;
 
 pub const DEFAULT_PORT: u16 = 11434;
 pub const DEFAULT_MODEL: &str = "qwen3.5:2b";
@@ -21,6 +22,8 @@ pub struct Config {
     pub port: u16,
     pub version: String,
     pub default_model: String,
+    /// Models accepted besides `default_model`; any other model gets a 404.
+    pub models: Vec<String>,
     pub token_delay: Duration,
     pub tool_call_delay: Duration,
     pub scenarios_dir: PathBuf,
@@ -33,6 +36,7 @@ impl Default for Config {
             port: DEFAULT_PORT,
             version: env!("CARGO_PKG_VERSION").to_string(),
             default_model: DEFAULT_MODEL.to_string(),
+            models: models::DEFAULT_EXTRA_MODELS.map(String::from).to_vec(),
             token_delay: DEFAULT_TOKEN_DELAY,
             tool_call_delay: DEFAULT_TOOL_CALL_DELAY,
             scenarios_dir: PathBuf::from(DEFAULT_SCENARIOS_DIR),
@@ -41,6 +45,13 @@ impl Default for Config {
 }
 
 impl Config {
+    /// The model a reply is attributed to, or `None` when it is unknown.
+    /// See [`models::resolve`].
+    #[must_use]
+    pub fn resolve_model<'a>(&'a self, requested: &'a str) -> Option<&'a str> {
+        models::resolve(&self.default_model, &self.models, requested)
+    }
+
     /// Reads the configuration from the process environment.
     ///
     /// | Variable | Default |
@@ -48,6 +59,7 @@ impl Config {
     /// | `PORT` | `11434` |
     /// | `OLLAMA_MOCK_VERSION` | the crate version |
     /// | `OLLAMA_MOCK_MODEL` | `qwen3.5:2b` |
+    /// | `OLLAMA_MOCK_MODELS` | two `hf.co/...` names, comma-separated |
     /// | `OLLAMA_MOCK_TOKEN_DELAY` | `50ms` |
     /// | `OLLAMA_MOCK_TOOL_DELAY` | `1s` |
     /// | `OLLAMA_MOCK_SCENARIOS_DIR` | `scenarios` |
@@ -91,6 +103,13 @@ impl Config {
             port,
             version: var("OLLAMA_MOCK_VERSION").unwrap_or(defaults.version),
             default_model: var("OLLAMA_MOCK_MODEL").unwrap_or(defaults.default_model),
+            models: var("OLLAMA_MOCK_MODELS").map_or(defaults.models, |list| {
+                list.split(',')
+                    .map(str::trim)
+                    .filter(|model| !model.is_empty())
+                    .map(String::from)
+                    .collect()
+            }),
             token_delay: duration("OLLAMA_MOCK_TOKEN_DELAY", defaults.token_delay)?,
             tool_call_delay: duration("OLLAMA_MOCK_TOOL_DELAY", defaults.tool_call_delay)?,
             scenarios_dir: var("OLLAMA_MOCK_SCENARIOS_DIR")
@@ -168,6 +187,7 @@ mod tests {
             ("PORT", "11435"),
             ("OLLAMA_MOCK_VERSION", "9.9.9"),
             ("OLLAMA_MOCK_MODEL", "llama3"),
+            ("OLLAMA_MOCK_MODELS", " mistral , ,phi3:mini"),
             ("OLLAMA_MOCK_TOKEN_DELAY", "0ms"),
             ("OLLAMA_MOCK_TOOL_DELAY", "2s"),
             ("OLLAMA_MOCK_SCENARIOS_DIR", "/scenarios"),
@@ -180,6 +200,7 @@ mod tests {
                 port: 11435,
                 version: "9.9.9".into(),
                 default_model: "llama3".into(),
+                models: vec!["mistral".into(), "phi3:mini".into()],
                 token_delay: Duration::ZERO,
                 tool_call_delay: Duration::from_secs(2),
                 scenarios_dir: PathBuf::from("/scenarios"),

@@ -18,6 +18,18 @@ Read alongside: [The Rust Book](https://doc.rust-lang.org/book/) (chapter number
 | 6 | `/api/chat/tools`, `/api/chat/tools/definitions`, `/api/chat` with `tools` delegating | `enum` with data, `serde(tag/untagged)`, larger state machines | 6, 18 |
 | 7 | Docker image, run Java's `scripts/container-smoke.sh` against it, swap into awesome-localstack via an image variable | release builds, distroless images; compare image size, RAM, startup | — |
 
+## Deliberate differences from the Java mock
+
+Compared with Java mock 1.0.13. Everything else must match.
+
+| Lesson | Java mock | This port | Why |
+| --- | --- | --- | --- |
+| 1b | Each whitespace character is its own streamed token | Qwen-style tokens: `" plan"`, `":"`, `"3"` | Streams look like a real model's |
+| 2 | A missing scenario file starts the mock with no scenarios | Startup fails with the file path | No silent "only these prompts are supported" |
+| 2 | An invalid `PORT` falls back to 11434 | Startup fails | Same |
+| 3 | 400/415 bodies use Spring's format (`status`, `path`, `requestId`) | `{"error": "..."}` with a reason | Matches real Ollama and our 404 |
+| 3 | `"stream": false, "think": true` answers `thinking: null` | `thinking` holds the joined thinking chunks | Matches real Ollama |
+
 ## Definition of done per lesson
 
 - `cargo fmt --check`, `cargo clippy -- -D warnings` and `cargo test` pass.
