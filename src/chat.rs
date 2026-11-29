@@ -1,5 +1,6 @@
-//! `POST /api/chat` without tools. Compare with `ChatService.java` and
-//! `ChatDialogueScenarioRepository.java`.
+//! `POST /api/chat`. Compare with `ChatService.java` and
+//! `ChatDialogueScenarioRepository.java`. Requests with tools are handed to
+//! `tools.rs`.
 
 use std::sync::Arc;
 
@@ -12,10 +13,11 @@ use serde::{Deserialize, Serialize};
 use crate::AppState;
 use crate::error::ApiError;
 use crate::generate::streams_by_default;
-use crate::scenarios::{Chunk, Scenario, ScenarioSet};
+use crate::scenarios::{Chunk, Prompted, Scenario, ScenarioSet};
 use crate::stream::{
     Piece, StreamedReply, has_text, ndjson, now, scenario_pieces, supported_prompts, text_pieces,
 };
+use crate::tools::{self, ToolCall};
 
 const UNSUPPORTED_PROMPT: &str = "Sorry, only these chat prompts are supported:";
 const NO_SCENARIOS: &str = "(no chat prompts configured)";
@@ -42,13 +44,16 @@ pub struct ChatRequest {
 }
 
 /// One message of the conversation so far. Assistant messages that only carry
-/// tool calls have no content, so both fields are optional.
+/// tool calls have no content, so every field is optional. A `tool` message
+/// carries a tool result and names the tool in `tool_name`.
 #[derive(Debug, Deserialize)]
 pub struct IncomingMessage {
     #[serde(default)]
     pub role: Option<String>,
     #[serde(default)]
     pub content: Option<String>,
+    #[serde(default)]
+    pub tool_name: Option<String>,
 }
 
 /// One response object: the whole reply, one streamed token, or the final
@@ -68,12 +73,12 @@ pub struct ChatMessage {
     pub role: &'static str,
     pub content: Option<String>,
     pub thinking: Option<String>,
-    pub tool_calls: Vec<serde_json::Value>,
+    pub tool_calls: Vec<ToolCall>,
     pub tool_name: Option<String>,
 }
 
 impl ChatMessage {
-    fn assistant(content: Option<String>, thinking: Option<String>) -> Self {
+    pub(crate) fn assistant(content: Option<String>, thinking: Option<String>) -> Self {
         Self {
             role: "assistant",
             content,
@@ -113,20 +118,20 @@ impl StreamedReply for ChatResponse {
 ///
 /// # Errors
 ///
-/// 400 for a malformed body, 404 for an unknown model, 415 without a JSON
-/// content type, and 501 for tool calling until lesson 6.
+/// 400 for a malformed body, 404 for an unknown model and 415 without a JSON
+/// content type.
 pub async fn chat(
     State(state): State<Arc<AppState>>,
     payload: Result<Json<ChatRequest>, JsonRejection>,
 ) -> Result<Response, ApiError> {
     let Json(request) = payload?;
+    if !request.tools.is_empty() {
+        return tools::answer(&state, &request);
+    }
     let model = state
         .config
         .resolve_model(&request.model)
         .ok_or_else(|| ApiError::ModelNotFound(request.model.clone()))?;
-    if !request.tools.is_empty() {
-        return Err(ApiError::NotImplemented("tool calling (lesson 6)"));
-    }
     let scenarios = &state.scenarios.dialog;
     let scenario = find_scenario(scenarios, &request.messages);
 
@@ -155,23 +160,25 @@ pub async fn chat(
         "[chat-stream] {:?}",
         scenario.map(|scenario| scenario.prompt.as_str())
     );
-    Ok(ndjson::<ChatResponse>(
+    let delay = state.config.token_delay;
+    Ok(ndjson::<_, ChatResponse>(
         model.to_string(),
         pieces,
-        state.config.token_delay,
+        move |_| delay,
     ))
 }
 
 /// The scenario for the newest user message that has one. Walking back through
 /// the history means a follow-up like "And what else?" keeps answering the
-/// last known prompt, as the Java mock does since 1.0.12.
+/// last known prompt, as the Java mock does since 1.0.12. Tool chat uses the
+/// same rule, so this is generic over the kind of scenario.
 ///
 /// The result borrows from `scenarios` only, never from `messages`. With two
 /// reference parameters the compiler cannot guess that, so `'a` says it.
-fn find_scenario<'a>(
-    scenarios: &'a ScenarioSet,
+pub(crate) fn find_scenario<'a, S: Prompted>(
+    scenarios: &'a ScenarioSet<S>,
     messages: &[IncomingMessage],
-) -> Option<&'a Scenario> {
+) -> Option<&'a S> {
     messages
         .iter()
         .rev()
@@ -241,6 +248,7 @@ mod tests {
         IncomingMessage {
             role: Some(role.into()),
             content: Some(content.into()),
+            tool_name: None,
         }
     }
 
@@ -281,6 +289,7 @@ mod tests {
             IncomingMessage {
                 role: Some("user".into()),
                 content: None,
+                tool_name: None,
             },
             message("USER", "  "),
         ];

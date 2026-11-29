@@ -139,16 +139,19 @@ async fn answers_404_for_an_unknown_model() {
 }
 
 #[tokio::test]
-async fn leaves_tool_calling_to_lesson_6() {
-    let mut request = ask(STATUS);
-    request["tools"] = json!([{ "type": "function", "function": { "name": "list_products" } }]);
+async fn hands_requests_with_tools_to_the_tool_flow() {
+    let request = json!({
+        "messages": [{ "role": "user", "content": "What Beauty products do we have available?" }],
+        "tools": [{ "type": "function", "function": { "name": "list_products" } }],
+        "stream": false,
+    });
 
     let (status, body) = post_json("/api/chat", &request.to_string()).await;
 
-    assert_eq!(status, StatusCode::NOT_IMPLEMENTED);
+    assert_eq!(status, StatusCode::OK);
     assert_eq!(
-        body,
-        json!({ "error": "tool calling (lesson 6) is not implemented yet" })
+        body["message"]["tool_calls"][0]["function"]["name"],
+        "list_products"
     );
 }
 

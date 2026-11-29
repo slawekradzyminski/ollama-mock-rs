@@ -11,7 +11,7 @@ use chrono::{SecondsFormat, Utc};
 use futures_util::{StreamExt, stream};
 use serde::Serialize;
 
-use crate::scenarios::{Chunk, Scenario, ScenarioSet};
+use crate::scenarios::{Chunk, Prompted, Scenario, ScenarioSet};
 use crate::tokens::{printable, tokenize};
 
 /// Content type of a streamed reply: one JSON object per line.
@@ -24,14 +24,19 @@ pub enum Piece {
     Response(String),
 }
 
-/// The JSON object an endpoint streams, one per line.
+/// The JSON object an endpoint streams, one per line, built from `Item`s.
 ///
 /// Both methods are associated functions (no `self`): they build a value, like
-/// constructors. `ndjson::<GenerateResponse>` and `ndjson::<ChatResponse>` are
-/// two separate functions after compilation, each calling its own type's code.
-pub trait StreamedReply: Serialize {
-    /// A line carrying one token.
-    fn token(model: &str, piece: Piece) -> Self;
+/// constructors. `Item` is a generic parameter with a default, so
+/// `StreamedReply` alone means `StreamedReply<Piece>`. A type can implement
+/// the trait once per item type: `ChatResponse` streams both `Piece`s (plain
+/// chat) and `ToolPiece`s (tool chat).
+///
+/// `ndjson::<_, GenerateResponse>` and `ndjson::<_, ChatResponse>` are separate
+/// functions after compilation, each calling its own type's code.
+pub trait StreamedReply<Item = Piece>: Serialize {
+    /// A line carrying one item, usually one token.
+    fn token(model: &str, item: Item) -> Self;
     /// The final line, with `done: true`.
     fn done(model: &str) -> Self;
 }
@@ -72,7 +77,11 @@ fn tokens(text: &str, piece: fn(String) -> Piece) -> Vec<Piece> {
 
 /// `"<prefix>\n- first prompt\n- second prompt"`, or `"<prefix> <when_empty>"`.
 #[must_use]
-pub fn supported_prompts(scenarios: &ScenarioSet, prefix: &str, when_empty: &str) -> String {
+pub fn supported_prompts<S: Prompted>(
+    scenarios: &ScenarioSet<S>,
+    prefix: &str,
+    when_empty: &str,
+) -> String {
     if scenarios.is_empty() {
         return format!("{prefix} {when_empty}");
     }
@@ -83,37 +92,47 @@ pub fn supported_prompts(scenarios: &ScenarioSet, prefix: &str, when_empty: &str
     format!("{prefix}\n{}", list.join("\n"))
 }
 
-/// Streams `pieces` as NDJSON: each one as an `R` line after `delay`, then the
-/// final `done` line without delay. If the client disconnects, axum drops the
-/// stream, which also cancels the pending sleep.
+/// Streams `items` as NDJSON: each one as an `R` line after `delay(&item)`,
+/// then the final `done` line without delay. If the client disconnects, axum
+/// drops the stream, which also cancels the pending sleep.
 ///
 /// The body outlives the handler, so it must own everything it uses: `model`
-/// is a `String`, not a `&str` borrowed from the request.
+/// is a `String`, not a `&str` borrowed from the request, and `delay` must be
+/// `'static` (a `move` closure that owns what it captures).
 #[must_use]
-pub fn ndjson<R: StreamedReply + 'static>(
+pub fn ndjson<I, R>(
     model: String,
-    pieces: Vec<Piece>,
-    delay: Duration,
-) -> Response {
-    let tokens = stream::iter(pieces).then(move |piece| async move {
-        if !delay.is_zero() {
-            tokio::time::sleep(delay).await;
+    items: Vec<I>,
+    delay: impl Fn(&I) -> Duration + Send + 'static,
+) -> Response
+where
+    I: Send + 'static,
+    R: StreamedReply<I> + 'static,
+{
+    let tokens = stream::iter(items).then(move |item| {
+        let wait = delay(&item);
+        async move {
+            if !wait.is_zero() {
+                tokio::time::sleep(wait).await;
+            }
+            Some(item)
         }
-        Some(piece)
     });
     let done = stream::once(async { None });
 
-    let lines = tokens.chain(done).map(move |piece| {
-        let line = match piece {
-            Some(piece) => {
-                // Every variant holds a `String`, so this pattern always matches.
-                let (Piece::Thinking(text) | Piece::Response(text)) = &piece;
-                tracing::debug!("[stream] token {}", printable(text));
-                R::token(&model, piece)
-            }
+    let lines = tokens.chain(done).map(move |item| {
+        let line = match item {
+            Some(item) => R::token(&model, item),
             None => R::done(&model),
         };
-        ndjson_line(&line)
+        let bytes = ndjson_line(&line);
+        if let Ok(bytes) = &bytes {
+            tracing::debug!(
+                "[stream] {}",
+                printable(String::from_utf8_lossy(bytes).trim_end())
+            );
+        }
+        bytes
     });
     ([(header::CONTENT_TYPE, NDJSON)], Body::from_stream(lines)).into_response()
 }
@@ -205,7 +224,7 @@ mod tests {
 
         assert_eq!(supported_prompts(&set, "Only:", "(none)"), "Only:\n- Plan");
         assert_eq!(
-            supported_prompts(&ScenarioSet::default(), "Only:", "(none)"),
+            supported_prompts(&ScenarioSet::<Scenario>::default(), "Only:", "(none)"),
             "Only: (none)"
         );
     }

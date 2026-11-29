@@ -16,6 +16,7 @@ fn loads_every_shipped_scenario() {
 
     assert_eq!(scenarios.generate.len(), 3);
     assert_eq!(scenarios.dialog.len(), 4);
+    assert_eq!(scenarios.tools.len(), 7);
 }
 
 #[test]

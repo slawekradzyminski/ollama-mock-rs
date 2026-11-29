@@ -15,8 +15,6 @@ pub enum ApiError {
     ModelNotFound(String),
     /// 415: the request has no `Content-Type: application/json`.
     UnsupportedMediaType(String),
-    /// 501: a feature a later lesson adds.
-    NotImplemented(&'static str),
 }
 
 impl ApiError {
@@ -25,7 +23,6 @@ impl ApiError {
             Self::BadRequest(_) => StatusCode::BAD_REQUEST,
             Self::ModelNotFound(_) => StatusCode::NOT_FOUND,
             Self::UnsupportedMediaType(_) => StatusCode::UNSUPPORTED_MEDIA_TYPE,
-            Self::NotImplemented(_) => StatusCode::NOT_IMPLEMENTED,
         }
     }
 
@@ -33,7 +30,6 @@ impl ApiError {
         match self {
             Self::BadRequest(message) | Self::UnsupportedMediaType(message) => message.clone(),
             Self::ModelNotFound(model) => format!("model '{model}' not found"),
-            Self::NotImplemented(feature) => format!("{feature} is not implemented yet"),
         }
     }
 }

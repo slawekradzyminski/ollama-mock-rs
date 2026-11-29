@@ -31,6 +31,10 @@ Compared with Java mock 1.0.13. Everything else must match.
 | 3 | `"stream": false, "think": true` answers `thinking: null` | `thinking` holds the joined thinking chunks | Matches real Ollama |
 | 4 | The final `done` line carries the time the request arrived | It carries the time it is sent | `created_at` grows line by line, as in Ollama |
 | 4 | 196 lines for the demo prompt | 129 lines, so at 50ms per token the stream ends sooner | Follows from 1b; the joined text is identical |
+| 6 | Tool call ids are `toolcall-<uuid>` | `call_1`, `call_2`, ... (a process-wide counter) | Unique is all clients need; no `uuid` dependency |
+| 6 | Also serves `POST /chat/tools` | Only `/api/chat/tools` | Nothing calls the alias; the backend uses `/api/chat` |
+| 6 | An unknown `trigger` makes a stage unreachable | Startup fails, as for any invalid scenario | Same reason as lesson 2 |
+| 6 | Prices rounded half up on decimal digits; a fractional product id is truncated | `{:.2}` on the float; a fractional id counts as no product | Catalog prices and ids never hit those edges |
 
 ## Definition of done per lesson
 

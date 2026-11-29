@@ -6,11 +6,13 @@ pub mod config;
 pub mod duration;
 pub mod error;
 pub mod generate;
+pub mod grounded;
 mod handlers;
 pub mod models;
 pub mod scenarios;
 pub mod stream;
 pub mod tokens;
+pub mod tools;
 
 use axum::Router;
 use axum::routing::{get, post};
@@ -34,7 +36,7 @@ pub fn app(state: AppState) -> Router {
         .route("/api/version", get(handlers::version))
         .route("/api/generate", post(generate::generate))
         .route("/api/chat", post(chat::chat))
-        // TODO(lesson 6): .route("/api/chat/tools", post(handlers::chat_tools))
-        //                 .route("/api/chat/tools/definitions", get(handlers::tool_definitions))
+        .route("/api/chat/tools", post(tools::chat_tools))
+        .route("/api/chat/tools/definitions", get(tools::definitions))
         .with_state(Arc::new(state))
 }

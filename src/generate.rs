@@ -106,10 +106,11 @@ pub async fn generate(
         request.prompt
     );
     // `model` borrows from `state` and `request`; the stream needs its own copy.
-    Ok(ndjson::<GenerateResponse>(
+    let delay = state.config.token_delay;
+    Ok(ndjson::<_, GenerateResponse>(
         model.to_string(),
         pieces,
-        state.config.token_delay,
+        move |_| delay,
     ))
 }
 
