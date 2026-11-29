@@ -1,0 +1,32 @@
+# ollama-mock-rs contributor guide
+
+A Rust port of `ollama-mock`, built lesson by lesson (see `LESSONS.md`).
+
+## Communication language
+
+Use English for everything in this repository: responses, plans, docs, code
+comments, test names and commit messages, unless the user asks otherwise for a
+specific artifact.
+
+## Verification
+
+Run all three checks after every code change, before reporting work as done
+and before every commit. CI runs the same commands and fails on any of them.
+
+```bash
+cargo fmt --all
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked
+```
+
+- Use `cargo fmt --all` to format and `cargo fmt --all --check` to verify.
+- Never silence a clippy lint with `#[allow(...)]` without a comment saying why.
+- When the Dockerfile or runtime config changes, also build the image and
+  smoke-test `/api/version`, as the CI workflow does.
+
+## Behaviour contract
+
+- Streaming must be lossless: concatenating the streamed tokens gives back the
+  scenario text exactly.
+- Match the Java `ollama-mock` responses unless a lesson deliberately changes
+  them; note any intentional difference in a test.
