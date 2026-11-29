@@ -172,7 +172,7 @@ mod tests {
 
     #[test]
     fn returns_no_tokens_for_empty_text() {
-        assert!(tokenize("").is_empty());
+        assert_eq!(tokenize(""), Vec::<&str>::new());
     }
 
     #[test]

@@ -19,6 +19,10 @@ cargo clippy --all-targets --locked -- -D warnings
 cargo test --locked
 ```
 
+- Run them with the toolchain pinned in `rust-toolchain.toml`, which CI and
+  the Dockerfile also use. Only rustup honours that file: Homebrew's `rust`
+  formula ignores it, and an older clippy misses lints that fail CI. Check
+  with `cargo clippy --version`.
 - Use `cargo fmt --all` to format and `cargo fmt --all --check` to verify.
 - Never silence a clippy lint with `#[allow(...)]` without a comment saying why.
 - When the Dockerfile or runtime config changes, also build the image and
