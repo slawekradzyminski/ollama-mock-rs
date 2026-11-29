@@ -209,3 +209,21 @@ async fn streams_the_supported_prompts_for_an_unknown_one() {
 
     assert_eq!(joined(&reply.lines, "content"), SUPPORTED);
 }
+
+/// What the awesome-localstack backend actually sends: every unset field is `null`.
+#[tokio::test]
+async fn accepts_the_backends_null_fields() {
+    let request = json!({
+        "model": "qwen3.5:2b",
+        "messages": [{ "role": "user", "content": STATUS, "thinking": null, "tool_calls": null, "tool_name": null }],
+        "tools": null, "think": null, "stream": null, "options": null,
+    });
+
+    let reply = post_ndjson(fast_state(), "/api/chat", &request.to_string()).await;
+
+    assert_eq!(reply.status, StatusCode::OK);
+    assert_eq!(
+        joined(&reply.lines, "content"),
+        scenario_text(STATUS, false).0
+    );
+}

@@ -36,6 +36,24 @@ Compared with Java mock 1.0.13. Everything else must match.
 | 6 | An unknown `trigger` makes a stage unreachable | Startup fails, as for any invalid scenario | Same reason as lesson 2 |
 | 6 | Prices rounded half up on decimal digits; a fractional product id is truncated | `{:.2}` on the float; a fractional id counts as no product | Catalog prices and ids never hit those edges |
 
+## Stack verification (lesson 7)
+
+On 2026-11-29 the Rust image temporarily replaced `ollama-mock:1.0.13` in the
+local `awesome-light` stack (a compose override outside the repo), then the
+Java image was restored.
+
+| Suite | Java 1.0.13 | Rust |
+| --- | --- | --- |
+| `scripts/container-smoke.sh` (the Java mock's contract) | passes | passes, also in CI |
+| `awesome-localstack-e2e-tests`, `--grep @llm` | 27/27 (14.4s) | 27/27 (10.0s) |
+| `tests-e2e`, `tests/api/ollama` | 23/24 | 23/24, the same stale expectation fails on both |
+| Container memory | 300 MiB | 5.5 MiB |
+
+The first Rust run failed 18 tests: the backend (Jackson) sends unset fields as
+`null`, which `#[serde(default)]` does not cover. `src/nullable.rs` fixes that.
+The AI Testers API l20 suite cannot run on this stack (its login fixture
+expects the compatibility stack's refresh-token format), so it is still to do.
+
 ## Definition of done per lesson
 
 - `cargo fmt --check`, `cargo clippy -- -D warnings` and `cargo test` pass.

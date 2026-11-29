@@ -24,13 +24,16 @@ const NO_FINAL_RESPONSE: &str = "This scenario does not have a final response co
 #[derive(Debug, Deserialize)]
 pub struct GenerateRequest {
     /// Missing and blank are both rejected with the same message.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::nullable::or_default")]
     pub model: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::nullable::or_default")]
     pub prompt: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::nullable::or_default")]
     pub think: bool,
-    #[serde(default = "streams_by_default")]
+    #[serde(
+        default = "streams_by_default",
+        deserialize_with = "crate::nullable::or_true"
+    )]
     pub stream: bool,
     /// Sampling options such as `temperature`; a mock has nothing to tune.
     #[serde(default)]

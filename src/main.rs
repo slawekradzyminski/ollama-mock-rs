@@ -27,6 +27,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
     tracing::info!(
         generate = scenarios.generate.len(),
         dialog = scenarios.dialog.len(),
+        tools = scenarios.tools.len(),
         "loaded scenarios from {}",
         config.scenarios_dir.display()
     );

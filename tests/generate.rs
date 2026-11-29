@@ -165,3 +165,29 @@ async fn answers_415_without_a_json_content_type() {
     assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
     assert!(json["error"].is_string(), "{json}");
 }
+
+/// Jackson clients, such as the backend, send unset fields as `null`.
+#[tokio::test]
+async fn treats_null_fields_like_missing_ones() {
+    let (status, body) = post_json(
+        "/api/generate",
+        r#"{"model": "qwen3.5:2b", "prompt": "Provide a motivational quote", "stream": false,
+            "think": null, "options": null}"#,
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["response"], QUOTE);
+    let (status, body) = post_json(
+        "/api/generate",
+        r#"{"model": null, "prompt": "x", "stream": false}"#,
+    )
+    .await;
+    assert_eq!(
+        (status, body),
+        (
+            StatusCode::BAD_REQUEST,
+            json!({ "error": "model is required" })
+        )
+    );
+}

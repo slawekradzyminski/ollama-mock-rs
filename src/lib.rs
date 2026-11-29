@@ -9,6 +9,7 @@ pub mod generate;
 pub mod grounded;
 mod handlers;
 pub mod models;
+pub mod nullable;
 pub mod scenarios;
 pub mod stream;
 pub mod tokens;

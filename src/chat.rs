@@ -28,16 +28,19 @@ const SECTION_BREAK: &str = "\n\n";
 /// default model) and so are the messages.
 #[derive(Debug, Deserialize)]
 pub struct ChatRequest {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::nullable::or_default")]
     pub model: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::nullable::or_default")]
     pub messages: Vec<IncomingMessage>,
     /// Tool definitions; any at all switch to the tool-calling flow (lesson 6).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::nullable::or_default")]
     pub tools: Vec<serde_json::Value>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::nullable::or_default")]
     pub think: bool,
-    #[serde(default = "streams_by_default")]
+    #[serde(
+        default = "streams_by_default",
+        deserialize_with = "crate::nullable::or_true"
+    )]
     pub stream: bool,
     #[serde(default)]
     pub options: serde_json::Value,
