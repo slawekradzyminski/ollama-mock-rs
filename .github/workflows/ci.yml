@@ -32,18 +32,16 @@ jobs:
         run: cargo test --locked
       - name: Build runtime image
         run: docker build --tag ollama-mock-rs:ci .
-      - name: Smoke-test the container
+      - name: Verify the container contract
         run: |
           docker run --detach --name ollama-mock-rs-ci \
             --publish 127.0.0.1:11435:11434 \
+            --env OLLAMA_MOCK_TOKEN_DELAY=0ms \
+            --env OLLAMA_MOCK_TOOL_DELAY=0ms \
             ollama-mock-rs:ci
           trap 'docker rm --force ollama-mock-rs-ci' EXIT
-          for _ in $(seq 1 20); do
-            if curl --silent --fail http://127.0.0.1:11435/api/version > version.json; then
-              cat version.json
-              grep --quiet '"mockModel":"qwen3.5:2b"' version.json && exit 0
-            fi
-            sleep 0.5
-          done
-          docker logs ollama-mock-rs-ci
-          exit 1
+          # The same contract script the Java mock's CI runs.
+          if ! ./scripts/container-smoke.sh http://127.0.0.1:11435; then
+            docker logs ollama-mock-rs-ci
+            exit 1
+          fi
