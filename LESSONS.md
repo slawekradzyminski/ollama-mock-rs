@@ -22,13 +22,13 @@ Read alongside: [The Rust Book](https://doc.rust-lang.org/book/) (chapter number
 
 - `cargo fmt --check`, `cargo clippy -- -D warnings` and `cargo test` pass.
 - Behaviour matches the Java version for the same request. Diff the JSON with
-  `curl` against both (`../ollama-mock` on 11434, this one with `PORT=11435`).
+  `curl` against both (`../ollama-mock` on 11434, this one with `PORT=11436`; 11435 is often taken by a real Ollama).
 
 ## Commands
 
 ```bash
 cargo run                      # http://localhost:11434
-PORT=11435 cargo run           # next to the Java mock
+PORT=11436 cargo run           # next to the Java mock
 cargo test
 cargo clippy -- -D warnings
 curl -s localhost:11434/api/version

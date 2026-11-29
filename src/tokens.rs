@@ -28,6 +28,7 @@ const MAX_PIECE: usize = 6;
 ///
 /// assert_eq!(tokenize("Hello, world!"), ["Hello", ",", " world", "!"]);
 /// ```
+#[must_use]
 pub fn tokenize(text: &str) -> Vec<&str> {
     let mut tokens = Vec::new();
     let mut rest = text;
@@ -44,6 +45,7 @@ pub fn tokenize(text: &str) -> Vec<&str> {
 }
 
 /// Makes newlines and tabs visible in log lines.
+#[must_use]
 pub fn printable(token: &str) -> String {
     token.replace('\n', "\\n").replace('\t', "\\t")
 }

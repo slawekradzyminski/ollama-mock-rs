@@ -2,22 +2,33 @@
 //! build the same `Router` and call it in memory.
 
 pub mod config;
+pub mod duration;
 mod handlers;
+pub mod scenarios;
 pub mod tokens;
 
 use axum::{Router, routing::get};
 use std::sync::Arc;
 
 pub use config::Config;
+pub use scenarios::Scenarios;
+
+/// Everything the handlers share. It is read-only after startup, so an `Arc`
+/// is enough: no `Mutex`, and cloning the state for each request is one
+/// atomic increment.
+#[derive(Debug, Default)]
+pub struct AppState {
+    pub config: Config,
+    pub scenarios: Scenarios,
+}
 
 /// Builds the HTTP application. Each lesson adds a route here.
-pub fn app(config: Config) -> Router {
-    let state = Arc::new(config);
+pub fn app(state: AppState) -> Router {
     Router::new()
         .route("/api/version", get(handlers::version))
         // TODO(lesson 3): .route("/api/generate", post(handlers::generate))
         // TODO(lesson 5): .route("/api/chat", post(handlers::chat))
         // TODO(lesson 6): .route("/api/chat/tools", post(handlers::chat_tools))
         //                 .route("/api/chat/tools/definitions", get(handlers::tool_definitions))
-        .with_state(state)
+        .with_state(Arc::new(state))
 }
