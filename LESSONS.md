@@ -29,6 +29,8 @@ Compared with Java mock 1.0.13. Everything else must match.
 | 2 | An invalid `PORT` falls back to 11434 | Startup fails | Same |
 | 3 | 400/415 bodies use Spring's format (`status`, `path`, `requestId`) | `{"error": "..."}` with a reason | Matches real Ollama and our 404 |
 | 3 | `"stream": false, "think": true` answers `thinking: null` | `thinking` holds the joined thinking chunks | Matches real Ollama |
+| 4 | The final `done` line carries the time the request arrived | It carries the time it is sent | `created_at` grows line by line, as in Ollama |
+| 4 | 196 lines for the demo prompt | 129 lines, so at 50ms per token the stream ends sooner | Follows from 1b; the joined text is identical |
 
 ## Definition of done per lesson
 

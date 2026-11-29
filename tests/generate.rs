@@ -1,4 +1,4 @@
-//! `POST /api/generate` without streaming, checked against what the Java mock
+//! `POST /api/generate` with `"stream": false`, checked against what the Java mock
 //! 1.0.13 answers for the same requests.
 
 mod common;
@@ -164,19 +164,4 @@ async fn answers_415_without_a_json_content_type() {
 
     assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
     assert!(json["error"].is_string(), "{json}");
-}
-
-#[tokio::test]
-async fn streams_by_default_which_arrives_in_lesson_4() {
-    let (status, json) = post_json(
-        "/api/generate",
-        r#"{"model": "qwen3.5:2b", "prompt": "Provide a motivational quote"}"#,
-    )
-    .await;
-
-    assert_eq!(status, StatusCode::NOT_IMPLEMENTED);
-    assert_eq!(
-        json,
-        json!({ "error": "streaming (lesson 4) is not implemented yet" })
-    );
 }
