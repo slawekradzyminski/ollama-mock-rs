@@ -1,0 +1,34 @@
+# Learning Rust by porting ollama-mock
+
+The Java original lives in `../ollama-mock`. Each lesson ports one slice of it and
+ends with green tests (`cargo test`). Write the code yourself first; ask Claude to
+review it and explain any compiler errors, rather than to write it for you.
+
+Read alongside: [The Rust Book](https://doc.rust-lang.org/book/) (chapter numbers below).
+
+| # | Port | Rust you learn | Book |
+| --- | --- | --- | --- |
+| 0 | `GET /api/version` (done, read it) | crates, modules, `struct`, `derive`, `async fn`, axum extractors | 1–3, 5, 7 |
+| 1 | `TokenStreamUtils.tokenize` as `fn tokenize(text: &str) -> Vec<String>` with unit tests, ported from `TokenStreamUtilsTest` | `&str` vs `String`, ownership, borrowing, iterators, `char::is_whitespace`, `#[cfg(test)]` | 4, 8, 11 |
+| 2 | Load `scenarios/*.json` into typed structs at startup; parse `"50ms"`/`"1s"` delays in `Config` | `serde::Deserialize`, `Option`, `Result` and `?`, your own error `enum`, `HashMap` | 6, 9 |
+| 3 | `POST /api/generate` with `"stream": false`: last response chunk, unsupported prompt message, default model | request bodies with `Json<T>`, `match`, `Option` combinators, sharing state with `Arc` | 10, 16 |
+| 4 | `POST /api/generate` streaming NDJSON: thinking tokens when `think: true`, token delay, final `done: true` chunk | `Stream`, `async_stream` or `futures::stream`, `tokio::time::sleep`, closures and `move` | 13, 17 |
+| 5 | `POST /api/chat` (dialog scenarios), shared with generate through a trait | traits, generics, `impl Trait`, refactoring without breaking tests | 10, 18 |
+| 6 | `/api/chat/tools`, `/api/chat/tools/definitions`, `/api/chat` with `tools` delegating | `enum` with data, `serde(tag/untagged)`, larger state machines | 6, 18 |
+| 7 | Docker image, run Java's `scripts/container-smoke.sh` against it, swap into awesome-localstack via an image variable | release builds, distroless images; compare image size, RAM, startup | — |
+
+## Definition of done per lesson
+
+- `cargo fmt --check`, `cargo clippy -- -D warnings` and `cargo test` pass.
+- Behaviour matches the Java version for the same request. Diff the JSON with
+  `curl` against both (`../ollama-mock` on 11434, this one with `PORT=11435`).
+
+## Commands
+
+```bash
+cargo run                      # http://localhost:11434
+PORT=11435 cargo run           # next to the Java mock
+cargo test
+cargo clippy -- -D warnings
+curl -s localhost:11434/api/version
+```
