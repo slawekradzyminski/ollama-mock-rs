@@ -31,7 +31,6 @@ Compared with Java mock 1.0.13. Everything else must match.
 | 3 | `"stream": false, "think": true` answers `thinking: null` | `thinking` holds the joined thinking chunks | Matches real Ollama |
 | 4 | The final `done` line carries the time the request arrived | It carries the time it is sent | `created_at` grows line by line, as in Ollama |
 | 4 | 196 lines for the demo prompt | 129 lines, so at 50ms per token the stream ends sooner | Follows from 1b; the joined text is identical |
-| 6 | Tool call ids are `toolcall-<uuid>` | `call_1`, `call_2`, ... (a process-wide counter) | Unique is all clients need; no `uuid` dependency |
 | 6 | Also serves `POST /chat/tools` | Only `/api/chat/tools` | Nothing calls the alias; the backend uses `/api/chat` |
 | 6 | An unknown `trigger` makes a stage unreachable | Startup fails, as for any invalid scenario | Same reason as lesson 2 |
 | 6 | Prices rounded half up on decimal digits; a fractional product id is truncated | `{:.2}` on the float; a fractional id counts as no product | Catalog prices and ids never hit those edges |
@@ -47,12 +46,15 @@ Java image was restored.
 | `scripts/container-smoke.sh` (the Java mock's contract) | passes | passes, also in CI |
 | `awesome-localstack-e2e-tests`, `--grep @llm` | 27/27 (14.4s) | 27/27 (10.0s) |
 | `tests-e2e`, `tests/api/ollama` | 23/24 | 23/24, the same stale expectation fails on both |
+| AI Testers API l20 (`scripts/verify-course-compatibility.py`) | 190/190 | 190/190, after restoring `toolcall-<uuid>` ids |
 | Container memory | 300 MiB | 5.5 MiB |
 
 The first Rust run failed 18 tests: the backend (Jackson) sends unset fields as
 `null`, which `#[serde(default)]` does not cover. `src/nullable.rs` fixes that.
-The AI Testers API l20 suite cannot run on this stack (its login fixture
-expects the compatibility stack's refresh-token format), so it is still to do.
+l20 runs on the disposable compatibility stack instead (its login fixture
+expects that stack's refresh-token format). Its first Rust run failed one test:
+the course asserts tool call ids match `^toolcall-[0-9a-f-]+$`, so the
+`call_N` ids from lesson 6 were a contract break, not a simplification.
 
 ## Definition of done per lesson
 

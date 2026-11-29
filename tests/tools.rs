@@ -53,7 +53,7 @@ fn tool_call(message: &Value) -> Value {
         .remove("id")
         .unwrap_or_default();
     assert!(
-        id.as_str().is_some_and(|id| id.starts_with("call_")),
+        id.as_str().is_some_and(|id| id.starts_with("toolcall-")),
         "{id}"
     );
     call

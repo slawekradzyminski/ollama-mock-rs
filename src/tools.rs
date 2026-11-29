@@ -9,7 +9,6 @@
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use axum::Json;
 use axum::extract::State;
@@ -17,6 +16,7 @@ use axum::extract::rejection::JsonRejection;
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 use serde_json::{Map, Value};
+use uuid::Uuid;
 
 use crate::AppState;
 use crate::chat::{ChatMessage, ChatRequest, ChatResponse, IncomingMessage, find_scenario};
@@ -43,18 +43,12 @@ pub struct ToolCallFunction {
     pub arguments: Map<String, Value>,
 }
 
-/// Counts tool calls since startup, for their ids. An atomic can be changed
-/// through a shared reference from any thread, so a plain `static` works:
-/// no `Mutex`, no `unsafe`.
-static NEXT_CALL: AtomicU64 = AtomicU64::new(1);
-
 impl ToolCall {
-    /// A call with an id unique for this process: `call_1`, `call_2`, ...
-    /// `Relaxed` is enough because only uniqueness matters, not ordering
-    /// relative to other memory.
+    /// A call with a fresh id, `toolcall-<random UUID>`. The format is part of
+    /// the contract: the AI Testers API course asserts `^toolcall-[0-9a-f-]+$`.
     fn new(function: ToolCallFunction) -> Self {
         Self {
-            id: format!("call_{}", NEXT_CALL.fetch_add(1, Ordering::Relaxed)),
+            id: format!("toolcall-{}", Uuid::new_v4()),
             function,
         }
     }
@@ -537,7 +531,11 @@ mod tests {
         let function = call("list_products", &json!({}));
         let (first, second) = (ToolCall::new(function.clone()), ToolCall::new(function));
 
-        assert!(first.id.starts_with("call_"), "{}", first.id);
+        let uuid = first
+            .id
+            .strip_prefix("toolcall-")
+            .expect("toolcall- prefix");
+        assert!(Uuid::parse_str(uuid).is_ok(), "{}", first.id);
         assert_ne!(first.id, second.id);
     }
 
