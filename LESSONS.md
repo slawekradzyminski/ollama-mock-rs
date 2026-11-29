@@ -10,6 +10,7 @@ Read alongside: [The Rust Book](https://doc.rust-lang.org/book/) (chapter number
 | --- | --- | --- | --- |
 | 0 | `GET /api/version` (done, read it) | crates, modules, `struct`, `derive`, `async fn`, axum extractors | 1–3, 5, 7 |
 | 1 | `TokenStreamUtils.tokenize` as `fn tokenize(text: &str) -> Vec<String>` with unit tests, ported from `TokenStreamUtilsTest` | `&str` vs `String`, ownership, borrowing, iterators, `char::is_whitespace`, `#[cfg(test)]` | 4, 8, 11 |
+| 1b | Realistic tokens: hand-written port of Qwen's pre-tokenizer regex (space joins the next word, punctuation and digits alone, contractions, line breaks), long words split like BPE; lossless test over every scenario. Intentionally differs from the Java mock | `Vec<&str>` and lifetime elision, explicit `'a`, `enum` + `match`, `char_indices`, `split_at`, `Option` combinators, closures as `impl Fn`, doc tests, integration tests in `tests/` | 8, 10, 11, 13 |
 | 2 | Load `scenarios/*.json` into typed structs at startup; parse `"50ms"`/`"1s"` delays in `Config` | `serde::Deserialize`, `Option`, `Result` and `?`, your own error `enum`, `HashMap` | 6, 9 |
 | 3 | `POST /api/generate` with `"stream": false`: last response chunk, unsupported prompt message, default model | request bodies with `Json<T>`, `match`, `Option` combinators, sharing state with `Arc` | 10, 16 |
 | 4 | `POST /api/generate` streaming NDJSON: thinking tokens when `think: true`, token delay, final `done: true` chunk | `Stream`, `async_stream` or `futures::stream`, `tokio::time::sleep`, closures and `move` | 13, 17 |

@@ -3,6 +3,7 @@
 
 pub mod config;
 mod handlers;
+pub mod tokens;
 
 use axum::{Router, routing::get};
 use std::sync::Arc;
