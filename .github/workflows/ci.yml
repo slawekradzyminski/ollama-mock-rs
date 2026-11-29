@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Check formatting
+        run: cargo fmt --all --check
+      - name: Lint
+        run: cargo clippy --all-targets --locked -- -D warnings
+      - name: Test
+        run: cargo test --locked
+      - name: Build runtime image
+        run: docker build --tag ollama-mock-rs:ci .
+      - name: Smoke-test the container
+        run: |
+          docker run --detach --name ollama-mock-rs-ci \
+            --publish 127.0.0.1:11435:11434 \
+            ollama-mock-rs:ci
+          trap 'docker rm --force ollama-mock-rs-ci' EXIT
+          for _ in $(seq 1 20); do
+            if curl --silent --fail http://127.0.0.1:11435/api/version > version.json; then
+              cat version.json
+              grep --quiet '"mockModel":"qwen3.5:2b"' version.json && exit 0
+            fi
+            sleep 0.5
+          done
+          docker logs ollama-mock-rs-ci
+          exit 1
