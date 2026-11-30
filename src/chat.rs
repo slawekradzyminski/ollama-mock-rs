@@ -58,6 +58,25 @@ pub struct IncomingMessage {
     pub tool_name: Option<String>,
 }
 
+impl IncomingMessage {
+    /// Whether the message has `role`, ignoring case: clients send `"user"`
+    /// and `"USER"` alike, as the Java mock's `equalsIgnoreCase` accepts.
+    pub(crate) fn has_role(&self, role: &str) -> bool {
+        self.role
+            .as_deref()
+            .is_some_and(|actual| actual.eq_ignore_ascii_case(role))
+    }
+
+    /// Whether the message is a `tool` message with the result of `tool`.
+    pub(crate) fn is_result_of(&self, tool: &str) -> bool {
+        self.has_role("tool")
+            && self
+                .tool_name
+                .as_deref()
+                .is_some_and(|name| name.eq_ignore_ascii_case(tool))
+    }
+}
+
 /// One response object: the whole reply, one streamed token, or the final
 /// `done` line (which has no message).
 #[derive(Debug, Serialize)]
@@ -184,12 +203,7 @@ pub(crate) fn find_scenario<'a, S: Prompted>(
     messages
         .iter()
         .rev()
-        .filter(|message| {
-            message
-                .role
-                .as_deref()
-                .is_some_and(|role| role.eq_ignore_ascii_case("user"))
-        })
+        .filter(|message| message.has_role("user"))
         .filter_map(|message| message.content.as_deref())
         .filter(|content| has_text(content))
         .find_map(|content| scenarios.find(content))

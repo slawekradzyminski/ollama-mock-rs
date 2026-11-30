@@ -21,7 +21,7 @@ use uuid::Uuid;
 use crate::AppState;
 use crate::chat::{ChatMessage, ChatRequest, ChatResponse, IncomingMessage, find_scenario};
 use crate::error::ApiError;
-use crate::grounded::{self, LIST_PRODUCTS, PRODUCT_SNAPSHOT, is_role};
+use crate::grounded::{self, LIST_PRODUCTS, PRODUCT_SNAPSHOT};
 use crate::scenarios::{ScenarioSet, Stage, ToolScenario};
 use crate::stream::{Piece, StreamedReply, has_text, ndjson, now, supported_prompts, text_pieces};
 
@@ -208,10 +208,10 @@ fn current_stage<'a>(
         .iter()
         .rev()
         .find(|message| message.role.as_deref().is_some_and(has_text))?;
-    if is_role(latest, "tool") {
+    if latest.has_role("tool") {
         let tool_name = latest.tool_name.as_deref().filter(|name| has_text(name))?;
         scenario.tool_stage(tool_name)
-    } else if is_role(latest, "user") {
+    } else if latest.has_role("user") {
         scenario.user_stage()
     } else {
         None
@@ -224,7 +224,7 @@ fn current_stage<'a>(
 fn current_turn(messages: &[IncomingMessage]) -> &[IncomingMessage] {
     match messages
         .iter()
-        .rposition(|message| is_role(message, "user"))
+        .rposition(|message| message.has_role("user"))
     {
         Some(user) => &messages[user + 1..],
         None => messages,

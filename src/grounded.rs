@@ -149,21 +149,8 @@ fn within_price(product: &Value, max_price: Option<f64>) -> bool {
 fn latest_tool_result(turn: &[IncomingMessage], tool_name: &str) -> Option<Value> {
     turn.iter()
         .rev()
-        .find(|message| {
-            is_role(message, "tool")
-                && message
-                    .tool_name
-                    .as_deref()
-                    .is_some_and(|name| name.eq_ignore_ascii_case(tool_name))
-        })
+        .find(|message| message.is_result_of(tool_name))
         .map(|message| parse(message.content.as_deref()))
-}
-
-pub(crate) fn is_role(message: &IncomingMessage, role: &str) -> bool {
-    message
-        .role
-        .as_deref()
-        .is_some_and(|actual| actual.eq_ignore_ascii_case(role))
 }
 
 /// A tool result as a JSON object; anything else becomes `{"error": ...}`,
