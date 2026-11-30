@@ -6,6 +6,8 @@ edition = "2024"
 rust-version = "1.100"
 description = "Rust port of ollama-mock (learning project)"
 repository = "https://github.com/slawekradzyminski/ollama-mock-rs"
+# Not a library on crates.io: shipped as a container image only.
+publish = false
 
 [dependencies]
 axum = "0.8"
