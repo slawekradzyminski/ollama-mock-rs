@@ -8,14 +8,18 @@ repository = "https://github.com/slawekradzyminski/ollama-mock-rs"
 
 [dependencies]
 axum = "0.8"
-tokio = { version = "1", features = ["full"] }
+# Only what the code uses: the multi-threaded runtime and `#[tokio::main]`,
+# `TcpListener`, `sleep` between tokens and the shutdown signals.
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "time", "signal"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 futures-util = "0.3"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
-tracing = "0.1"
+# No `attributes`: nothing uses `#[instrument]`.
+tracing = { version = "0.1", default-features = false, features = ["std"] }
 uuid = { version = "1", features = ["v4"] }
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+# The `fmt` logger with `RUST_LOG` filtering; no `log` crate bridge.
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "ansi", "env-filter"] }
 
 [dev-dependencies]
 # test-util lets tests pause the clock, so delays take no real time.
