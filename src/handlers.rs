@@ -1,4 +1,5 @@
-//! HTTP handlers. Compare with `OllamaMetadataController.java`.
+//! `GET /api/version`, the one handler without a module of its own. Compare
+//! with `OllamaMetadataController.java`.
 
 use axum::{Json, extract::State};
 use serde::Serialize;

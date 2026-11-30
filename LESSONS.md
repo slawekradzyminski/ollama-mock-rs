@@ -13,9 +13,9 @@ Read alongside: [The Rust Book](https://doc.rust-lang.org/book/) (chapter number
 | 1b | Realistic tokens: hand-written port of Qwen's pre-tokenizer regex (space joins the next word, punctuation and digits alone, contractions, line breaks), long words split like BPE; lossless test over every scenario. Intentionally differs from the Java mock | `Vec<&str>` and lifetime elision, explicit `'a`, `enum` + `match`, `char_indices`, `split_at`, `Option` combinators, closures as `impl Fn`, doc tests, integration tests in `tests/` | 8, 10, 11, 13 |
 | 2 | Load `scenarios/*.json` into typed structs at startup; parse `"50ms"`/`"1s"` delays in `Config` | `serde::Deserialize`, `Option`, `Result` and `?`, your own error `enum`, `HashMap` | 6, 9 |
 | 3 | `POST /api/generate` with `"stream": false`: last response chunk, unsupported prompt message, default model | request bodies with `Json<T>`, `match`, `Option` combinators, sharing state with `Arc` | 10, 16 |
-| 4 | `POST /api/generate` streaming NDJSON: thinking tokens when `think: true`, token delay, final `done: true` chunk | `Stream`, `async_stream` or `futures::stream`, `tokio::time::sleep`, closures and `move` | 13, 17 |
+| 4 | `POST /api/generate` streaming NDJSON: thinking tokens when `think: true`, token delay, final `done: true` chunk | `Stream`, `futures_util::stream` (`iter`, `then`, `chain`), `tokio::time::sleep`, closures and `move` | 13, 17 |
 | 5 | `POST /api/chat` (dialog scenarios), shared with generate through a trait | traits, generics, `impl Trait`, refactoring without breaking tests | 10, 18 |
-| 6 | `/api/chat/tools`, `/api/chat/tools/definitions`, `/api/chat` with `tools` delegating | `enum` with data, `serde(tag/untagged)`, larger state machines | 6, 18 |
+| 6 | `/api/chat/tools`, `/api/chat/tools/definitions`, `/api/chat` with `tools` delegating | `enum` with data, `serde(rename_all)` on enums, `deny_unknown_fields`, larger state machines | 6, 18 |
 | 7 | Docker image, run Java's `scripts/container-smoke.sh` against it, swap into awesome-localstack via an image variable | release builds, distroless images; compare image size, RAM, startup | — |
 
 ## Deliberate differences from the Java mock
@@ -27,7 +27,7 @@ Compared with Java mock 1.0.13. Everything else must match.
 | 1b | Each whitespace character is its own streamed token | Qwen-style tokens: `" plan"`, `":"`, `"3"` | Streams look like a real model's |
 | 2 | A missing scenario file starts the mock with no scenarios | Startup fails with the file path | No silent "only these prompts are supported" |
 | 2 | An invalid `PORT` falls back to 11434 | Startup fails | Same |
-| 3 | 400/415 bodies use Spring's format (`status`, `path`, `requestId`) | `{"error": "..."}` with a reason | Matches real Ollama and our 404 |
+| 3 | 400/415 bodies use Spring's format (`status`, `path`, `requestId`) | `{"error": "..."}` with a reason; a body over 2 MiB gets 413 | Matches real Ollama and our 404 |
 | 3 | `"stream": false, "think": true` answers `thinking: null` | `thinking` holds the joined thinking chunks | Matches real Ollama |
 | 4 | The final `done` line carries the time the request arrived | It carries the time it is sent | `created_at` grows line by line, as in Ollama |
 | 4 | 196 lines for the demo prompt | 129 lines, so at 50ms per token the stream ends sooner | Follows from 1b; the joined text is identical |
@@ -58,7 +58,8 @@ the course asserts tool call ids match `^toolcall-[0-9a-f-]+$`, so the
 
 ## Definition of done per lesson
 
-- `cargo fmt --check`, `cargo clippy -- -D warnings` and `cargo test` pass.
+- `cargo fmt --all --check`, `cargo clippy --all-targets -- -D warnings` and
+  `cargo test` pass, as in CI (see `AGENTS.md`).
 - Behaviour matches the Java version for the same request. Diff the JSON with
   `curl` against both (`../ollama-mock` on 11434, this one with `PORT=11436`; 11435 is often taken by a real Ollama).
 
@@ -68,6 +69,6 @@ the course asserts tool call ids match `^toolcall-[0-9a-f-]+$`, so the
 cargo run                      # http://localhost:11434
 PORT=11436 cargo run           # next to the Java mock
 cargo test
-cargo clippy -- -D warnings
+cargo clippy --all-targets -- -D warnings
 curl -s localhost:11434/api/version
 ```

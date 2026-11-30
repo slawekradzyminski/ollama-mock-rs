@@ -273,9 +273,7 @@ fn grounded_answer(scenario: &ToolScenario, turn: &[IncomingMessage]) -> String 
         )
 }
 
-/// One tool the mock knows, in Ollama's `tools` format. `r#type` is a raw
-/// identifier: `type` is a keyword, and `r#` lets us use it as a field name
-/// anyway, so serde writes `"type"`.
+/// One tool the mock knows, in Ollama's `tools` format.
 #[derive(Debug, Serialize)]
 pub struct ToolDefinition {
     pub function: ToolFunction,
@@ -290,6 +288,8 @@ pub struct ToolFunction {
 
 #[derive(Debug, Serialize)]
 pub struct ToolParameters {
+    /// `r#type` is a raw identifier: `type` is a keyword, and `r#` lets us use
+    /// it as a field name anyway, so serde writes `"type"`.
     pub r#type: &'static str,
     /// A `BTreeMap` serializes in key order, so the output never changes.
     pub properties: BTreeMap<&'static str, ToolProperty>,
