@@ -22,7 +22,7 @@ uuid = { version = "1", features = ["v4"] }
 # The `fmt` logger with `RUST_LOG` filtering; no `log` crate bridge.
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "ansi", "env-filter"] }
 # A panicking handler answers 500 instead of dropping the connection.
-tower-http = { version = "0.6", default-features = false, features = ["catch-panic"] }
+tower-http = { version = "0.7", default-features = false, features = ["catch-panic"] }
 
 [dev-dependencies]
 # test-util lets tests pause the clock, so delays take no real time.
