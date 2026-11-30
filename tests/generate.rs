@@ -185,6 +185,19 @@ async fn answers_413_for_a_body_over_the_limit() {
     }
 }
 
+#[tokio::test]
+async fn ignores_fields_the_mock_does_not_use() {
+    let (status, body) = post_json(
+        "/api/generate",
+        r#"{"model": "qwen3.5:2b", "prompt": "Provide a motivational quote", "stream": false,
+            "options": {"temperature": 0.2}, "system": "Be brief.", "keep_alive": "5m"}"#,
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["response"], QUOTE);
+}
+
 /// Jackson clients, such as the backend, send unset fields as `null`.
 #[tokio::test]
 async fn treats_null_fields_like_missing_ones() {

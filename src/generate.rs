@@ -19,8 +19,10 @@ const UNSUPPORTED_PROMPT: &str = "Sorry, only these prompts are supported for th
 const NO_SCENARIOS: &str = "(no scenarios configured)";
 const NO_FINAL_RESPONSE: &str = "This scenario does not have a final response configured yet.";
 
-/// Request body. Fields Ollama clients also send (`system`, `format`,
-/// `keep_alive`, ...) are accepted and ignored.
+/// Request body. Fields Ollama clients also send (`options`, `system`,
+/// `format`, `keep_alive`, ...) are accepted and ignored: serde skips unknown
+/// fields unless a struct says `deny_unknown_fields`, which only the scenario
+/// files do.
 #[derive(Debug, Deserialize)]
 pub struct GenerateRequest {
     /// Missing and blank are both rejected with the same message.
@@ -35,9 +37,6 @@ pub struct GenerateRequest {
         deserialize_with = "crate::nullable::or_true"
     )]
     pub stream: bool,
-    /// Sampling options such as `temperature`; a mock has nothing to tune.
-    #[serde(default)]
-    pub options: serde_json::Value,
 }
 
 /// Ollama streams unless the client sends `"stream": false`.

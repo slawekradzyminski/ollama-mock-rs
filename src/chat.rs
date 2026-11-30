@@ -25,7 +25,8 @@ const NO_SCENARIOS: &str = "(no chat prompts configured)";
 const SECTION_BREAK: &str = "\n\n";
 
 /// Request body. Unlike `/api/generate`, the model is optional (blank means the
-/// default model) and so are the messages.
+/// default model) and so are the messages. Other fields, such as `options`, are
+/// ignored, as for `/api/generate`.
 #[derive(Debug, Deserialize)]
 pub struct ChatRequest {
     #[serde(default, deserialize_with = "crate::nullable::or_default")]
@@ -42,8 +43,6 @@ pub struct ChatRequest {
         deserialize_with = "crate::nullable::or_true"
     )]
     pub stream: bool,
-    #[serde(default)]
-    pub options: serde_json::Value,
 }
 
 /// One message of the conversation so far. Assistant messages that only carry
