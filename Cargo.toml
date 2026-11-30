@@ -2,9 +2,8 @@
 name = "ollama-mock-rs"
 version = "1.1.0"
 edition = "2024"
-# The oldest Rust that builds this crate (edition 2024 needs 1.85). CI checks
-# it; rust-toolchain.toml pins the newer toolchain used for everything else.
-rust-version = "1.85"
+# The toolchain pinned in rust-toolchain.toml; nothing older is tested.
+rust-version = "1.100"
 description = "Rust port of ollama-mock (learning project)"
 repository = "https://github.com/slawekradzyminski/ollama-mock-rs"
 
@@ -36,6 +35,11 @@ unsafe_code = "forbid"
 
 [lints.clippy]
 pedantic = { level = "warn", priority = -1 }
+# Applications, not published libraries: no caller needs `#[must_use]` hints or
+# `# Errors`/`# Panics` sections on every public function of internal modules.
+must_use_candidate = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
 
 [profile.release]
 strip = true
