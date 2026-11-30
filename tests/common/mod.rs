@@ -2,7 +2,9 @@
 //! crate, so shared code lives in `tests/common/mod.rs`: a file directly in
 //! `tests/` would be compiled as one more (empty) test crate.
 
-#![allow(dead_code)] // each test crate uses only some of the helpers
+// `allow`, not `expect`: each test crate uses only some of the helpers, so
+// the lint fires in some crates and not in others.
+#![allow(dead_code)]
 
 use std::path::Path;
 
@@ -65,8 +67,7 @@ pub async fn post_ndjson(state: AppState, path: &str, body: &str) -> Streamed {
     let content_type = response
         .headers()
         .get(header::CONTENT_TYPE)
-        .map(|value| value.to_str().unwrap().to_owned())
-        .unwrap_or_default();
+        .map_or_default(|value| value.to_str().unwrap().to_owned());
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
     let text = String::from_utf8(bytes.to_vec()).expect("UTF-8 body");
     assert!(
