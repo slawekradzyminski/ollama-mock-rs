@@ -17,6 +17,8 @@ pub enum ApiError {
     PayloadTooLarge(String),
     /// 415: the request has no `Content-Type: application/json`.
     UnsupportedMediaType(String),
+    /// 500: a handler panicked, a bug in the mock.
+    Internal(String),
 }
 
 impl ApiError {
@@ -26,6 +28,7 @@ impl ApiError {
             Self::ModelNotFound(_) => StatusCode::NOT_FOUND,
             Self::PayloadTooLarge(_) => StatusCode::PAYLOAD_TOO_LARGE,
             Self::UnsupportedMediaType(_) => StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
 
@@ -33,7 +36,8 @@ impl ApiError {
         match self {
             Self::BadRequest(message)
             | Self::PayloadTooLarge(message)
-            | Self::UnsupportedMediaType(message) => message.clone(),
+            | Self::UnsupportedMediaType(message)
+            | Self::Internal(message) => message.clone(),
             Self::ModelNotFound(model) => format!("model '{model}' not found"),
         }
     }
