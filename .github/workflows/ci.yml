@@ -46,3 +46,17 @@ jobs:
             docker logs ollama-mock-rs-ci
             exit 1
           fi
+
+  msrv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Install the rust-version from Cargo.toml
+        id: msrv
+        run: |
+          msrv=$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)
+          rustup toolchain install "$msrv" --profile minimal
+          echo "version=$msrv" >> "$GITHUB_OUTPUT"
+      - name: Check the crate builds on it
+        run: cargo +${{ steps.msrv.outputs.version }} check --all-targets --locked
