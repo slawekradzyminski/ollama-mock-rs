@@ -25,4 +25,7 @@ COPY --from=build /app/target/release/ollama-mock-rs /ollama-mock-rs
 COPY scenarios /scenarios
 ENV OLLAMA_MOCK_SCENARIOS_DIR=/scenarios
 EXPOSE 11434
+# No shell in the image: the binary probes its own GET /api/version.
+HEALTHCHECK --interval=10s --timeout=5s --start-period=5s --retries=6 \
+    CMD ["/ollama-mock-rs", "healthcheck"]
 ENTRYPOINT ["/ollama-mock-rs"]

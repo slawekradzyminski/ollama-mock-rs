@@ -50,3 +50,5 @@ jobs:
             docker logs ollama-mock-rs-ci
             exit 1
           fi
+          # The image's own HEALTHCHECK command.
+          docker exec ollama-mock-rs-ci /ollama-mock-rs healthcheck

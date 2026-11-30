@@ -16,7 +16,7 @@ Read alongside: [The Rust Book](https://doc.rust-lang.org/book/) (chapter number
 | 4 | `POST /api/generate` streaming NDJSON: thinking tokens when `think: true`, token delay, final `done: true` chunk | `Stream`, `futures_util::stream` (`iter`, `then`, `chain`), `tokio::time::sleep`, closures and `move` | 13, 17 |
 | 5 | `POST /api/chat` (dialog scenarios), shared with generate through a trait | traits, generics, `impl Trait`, refactoring without breaking tests | 10, 18 |
 | 6 | `/api/chat/tools`, `/api/chat/tools/definitions`, `/api/chat` with `tools` delegating | `enum` with data, `serde(rename_all)` on enums, `deny_unknown_fields`, larger state machines | 6, 18 |
-| 7 | Docker image, run Java's `scripts/container-smoke.sh` against it, swap into awesome-localstack via an image variable | release builds, distroless images; compare image size, RAM, startup | — |
+| 7 | Docker image, run Java's `scripts/container-smoke.sh` against it, swap into awesome-localstack via an image variable. Distroless has no shell or curl, so `ollama-mock-rs healthcheck` is the image's `HEALTHCHECK`: one `GET /api/version` over `std::net`, exit 0 on 200 | release builds, distroless images, `std::env::args`, `ExitCode`; compare image size, RAM, startup | — |
 
 ## Deliberate differences from the Java mock
 

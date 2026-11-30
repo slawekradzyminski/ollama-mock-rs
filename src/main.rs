@@ -1,6 +1,10 @@
+//! `ollama-mock-rs [healthcheck]`. Any other argument is ignored.
+
 use std::error::Error;
-use std::net::Ipv4Addr;
+use std::io::{Read, Write};
+use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::process::ExitCode;
+use std::time::Duration;
 
 use ollama_mock_rs::{AppState, Config, Scenarios, app};
 use tokio::net::TcpListener;
@@ -8,6 +12,10 @@ use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
 async fn main() -> ExitCode {
+    if std::env::args().nth(1).as_deref() == Some("healthcheck") {
+        return healthcheck();
+    }
+
     tracing_subscriber::fmt()
         .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .init();
@@ -88,4 +96,27 @@ async fn shutdown_signal() {
         () = terminate => {},
     }
     tracing::info!("shutdown signal received, finishing open requests");
+}
+
+/// `GET /api/version` on the configured port; exit 0 on 200. The distroless
+/// image has no shell or curl, so the Docker `HEALTHCHECK` runs the binary
+/// itself: `["/ollama-mock-rs", "healthcheck"]`. Plain blocking `std::net`
+/// is enough for one request and needs no HTTP client crate.
+fn healthcheck() -> ExitCode {
+    let Ok(config) = Config::from_env() else {
+        return ExitCode::FAILURE;
+    };
+    let attempt = || -> std::io::Result<bool> {
+        let address = SocketAddr::from((Ipv4Addr::LOCALHOST, config.port));
+        let mut stream = TcpStream::connect_timeout(&address, Duration::from_secs(3))?;
+        stream.set_read_timeout(Some(Duration::from_secs(4)))?;
+        stream.write_all(b"GET /api/version HTTP/1.0\r\nHost: localhost\r\n\r\n")?;
+        let mut head = [0u8; 12];
+        stream.read_exact(&mut head)?;
+        Ok(head.starts_with(b"HTTP/1.1 200") || head.starts_with(b"HTTP/1.0 200"))
+    };
+    match attempt() {
+        Ok(true) => ExitCode::SUCCESS,
+        _ => ExitCode::FAILURE,
+    }
 }
