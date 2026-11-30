@@ -13,6 +13,8 @@ pub enum ApiError {
     BadRequest(String),
     /// 404: the requested model is not one the mock serves.
     ModelNotFound(String),
+    /// 413: the body is larger than [`crate::MAX_BODY_BYTES`].
+    PayloadTooLarge(String),
     /// 415: the request has no `Content-Type: application/json`.
     UnsupportedMediaType(String),
 }
@@ -22,13 +24,16 @@ impl ApiError {
         match self {
             Self::BadRequest(_) => StatusCode::BAD_REQUEST,
             Self::ModelNotFound(_) => StatusCode::NOT_FOUND,
+            Self::PayloadTooLarge(_) => StatusCode::PAYLOAD_TOO_LARGE,
             Self::UnsupportedMediaType(_) => StatusCode::UNSUPPORTED_MEDIA_TYPE,
         }
     }
 
     fn message(&self) -> String {
         match self {
-            Self::BadRequest(message) | Self::UnsupportedMediaType(message) => message.clone(),
+            Self::BadRequest(message)
+            | Self::PayloadTooLarge(message)
+            | Self::UnsupportedMediaType(message) => message.clone(),
             Self::ModelNotFound(model) => format!("model '{model}' not found"),
         }
     }
@@ -42,13 +47,17 @@ impl IntoResponse for ApiError {
 
 /// Lets a handler write `let Json(body) = payload?;`. Axum answers a body with
 /// wrong types with 422 by default; Ollama and the Java mock answer 400.
+///
+/// The status axum picked tells the cases apart. Matching on it is simpler than
+/// matching the nested rejection enums: a body over the limit arrives as
+/// `JsonRejection::BytesRejection(FailedToBufferBody(LengthLimitError))`.
 impl From<JsonRejection> for ApiError {
     fn from(rejection: JsonRejection) -> Self {
-        match rejection {
-            JsonRejection::MissingJsonContentType(_) => {
-                Self::UnsupportedMediaType(rejection.body_text())
-            }
-            _ => Self::BadRequest(rejection.body_text()),
+        let message = rejection.body_text();
+        match rejection.status() {
+            StatusCode::UNSUPPORTED_MEDIA_TYPE => Self::UnsupportedMediaType(message),
+            StatusCode::PAYLOAD_TOO_LARGE => Self::PayloadTooLarge(message),
+            _ => Self::BadRequest(message),
         }
     }
 }

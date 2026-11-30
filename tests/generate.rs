@@ -166,6 +166,25 @@ async fn answers_415_without_a_json_content_type() {
     assert!(json["error"].is_string(), "{json}");
 }
 
+#[tokio::test]
+async fn answers_413_for_a_body_over_the_limit() {
+    let at_limit = |extra: usize| {
+        let template = r#"{"model": "qwen3.5:2b", "stream": false, "prompt": ""}"#;
+        let padding = "x".repeat(ollama_mock_rs::MAX_BODY_BYTES - template.len() + extra);
+        template.replace(r#""prompt": """#, &format!(r#""prompt": "{padding}""#))
+    };
+
+    let (status, _) = post_json("/api/generate", &at_limit(0)).await;
+    assert_eq!(status, StatusCode::OK);
+
+    for path in ["/api/generate", "/api/chat", "/api/chat/tools"] {
+        let (status, json) = post_json(path, &at_limit(1)).await;
+
+        assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{path}");
+        assert!(json["error"].is_string(), "{json}");
+    }
+}
+
 /// Jackson clients, such as the backend, send unset fields as `null`.
 #[tokio::test]
 async fn treats_null_fields_like_missing_ones() {

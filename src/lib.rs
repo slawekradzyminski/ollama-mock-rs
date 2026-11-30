@@ -16,6 +16,7 @@ pub mod tokens;
 pub mod tools;
 
 use axum::Router;
+use axum::extract::DefaultBodyLimit;
 use axum::routing::{get, post};
 use std::sync::Arc;
 
@@ -31,6 +32,11 @@ pub struct AppState {
     pub scenarios: Scenarios,
 }
 
+/// The largest request body accepted; bigger ones get 413. This is axum's own
+/// default, set explicitly so the limit is visible and tested. A long tool
+/// conversation is a few kilobytes.
+pub const MAX_BODY_BYTES: usize = 2 * 1024 * 1024;
+
 /// Builds the HTTP application. Each lesson adds a route here.
 pub fn app(state: AppState) -> Router {
     Router::new()
@@ -39,5 +45,6 @@ pub fn app(state: AppState) -> Router {
         .route("/api/chat", post(chat::chat))
         .route("/api/chat/tools", post(tools::chat_tools))
         .route("/api/chat/tools/definitions", get(tools::definitions))
+        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .with_state(Arc::new(state))
 }
