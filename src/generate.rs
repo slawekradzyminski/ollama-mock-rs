@@ -97,17 +97,22 @@ pub async fn generate(
         return Ok(Json(body).into_response());
     }
 
-    let pieces = match scenarios.find(&request.prompt) {
+    let scenario = scenarios.find(&request.prompt);
+    let pieces = match scenario {
         Some(scenario) => scenario_pieces(scenario, request.think),
         None => text_pieces(&unsupported_prompt(scenarios)),
     };
+    // The prompt is the client's text, so `info` only gets its length and the
+    // configured scenario it matched, as chat logs; the text itself is `debug`.
     tracing::info!(
         model,
         think = request.think,
         tokens = pieces.len(),
+        prompt_chars = request.prompt.chars().count(),
         "[generate-stream] {:?}",
-        request.prompt
+        scenario.map(|scenario| scenario.prompt.as_str())
     );
+    tracing::debug!(prompt = ?request.prompt, "[generate-stream] prompt");
     // `model` borrows from `state` and `request`; the stream needs its own copy.
     let delay = state.config.token_delay;
     Ok(ndjson::<_, GenerateResponse>(
