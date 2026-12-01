@@ -343,4 +343,138 @@ mod tests {
             "Sorry, only these chat prompts are supported: (no chat prompts configured)"
         );
     }
+
+    fn parse(json: &str) -> ChatRequest {
+        serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn parses_an_empty_request_with_ollama_defaults() {
+        let request = parse("{}");
+
+        assert_eq!(request.model, "");
+        assert!(request.messages.is_empty());
+        assert_eq!(request.tools, Vec::<serde_json::Value>::new());
+        assert!(!request.think);
+        assert!(request.stream);
+    }
+
+    #[test]
+    fn treats_null_fields_like_missing_ones() {
+        let request = parse(
+            r#"{"model": null, "messages": null, "tools": null, "think": null, "stream": null}"#,
+        );
+
+        assert_eq!(request.model, "");
+        assert!(request.messages.is_empty() && request.tools.is_empty());
+        assert!(!request.think && request.stream);
+    }
+
+    #[test]
+    fn ignores_unknown_request_and_message_fields() {
+        let request = parse(
+            r#"{"model": "m", "stream": false, "options": {"temperature": 0},
+                "messages": [{"role": "assistant", "tool_calls": [{"id": "x"}], "images": []}]}"#,
+        );
+
+        assert!(!request.stream);
+        assert_eq!(request.messages.len(), 1);
+        assert_eq!(request.messages[0].content, None);
+    }
+
+    #[test]
+    fn rejects_fields_of_the_wrong_type() {
+        for json in [
+            r#"{"stream": "yes"}"#,
+            r#"{"messages": {}}"#,
+            r#"{"model": 1}"#,
+            r#"{"messages": [{"role": 1}]}"#,
+        ] {
+            assert!(serde_json::from_str::<ChatRequest>(json).is_err(), "{json}");
+        }
+    }
+
+    #[test]
+    fn compares_roles_and_tool_names_ignoring_case() {
+        let result = IncomingMessage {
+            role: Some("Tool".into()),
+            content: None,
+            tool_name: Some("LIST_products".into()),
+        };
+        let no_role = IncomingMessage {
+            role: None,
+            content: None,
+            tool_name: Some("list_products".into()),
+        };
+
+        assert!(result.has_role("tool"));
+        assert!(!result.has_role("user"));
+        assert!(result.is_result_of("list_products"));
+        assert!(!result.is_result_of("get_product_snapshot"));
+        assert!(!no_role.has_role("tool"));
+        assert!(!no_role.is_result_of("list_products"));
+        assert!(!message("user", "x").is_result_of("list_products"));
+    }
+
+    #[test]
+    fn serializes_every_message_field_even_when_unused() {
+        assert_eq!(
+            serde_json::to_value(ChatMessage::assistant(Some("Hi".into()), None)).unwrap(),
+            serde_json::json!({
+                "role": "assistant",
+                "content": "Hi",
+                "thinking": null,
+                "tool_calls": [],
+                "tool_name": null
+            })
+        );
+    }
+
+    #[test]
+    fn streams_thinking_and_response_tokens_in_their_own_fields() {
+        let thinking = <ChatResponse as StreamedReply>::token("m", Piece::Thinking("t".into()));
+        let response = <ChatResponse as StreamedReply>::token("m", Piece::Response("r".into()));
+        let done = <ChatResponse as StreamedReply>::done("m");
+
+        assert_eq!(
+            thinking.message,
+            Some(ChatMessage::assistant(None, Some("t".into())))
+        );
+        assert_eq!(
+            response.message,
+            Some(ChatMessage::assistant(Some("r".into()), None))
+        );
+        assert!(!thinking.done && !response.done);
+        assert_eq!((done.message, done.done), (None, true));
+        assert_eq!(
+            serde_json::to_value(<ChatResponse as StreamedReply>::done("m")).unwrap()["message"],
+            serde_json::Value::Null
+        );
+    }
+
+    #[test]
+    fn leaves_content_null_when_every_response_is_blank() {
+        let scenario = Scenario {
+            prompt: "Blank".into(),
+            chunks: vec![Chunk::Response(" ".into()), Chunk::Thinking(String::new())],
+        };
+
+        assert_eq!(
+            whole_reply(&scenario, true),
+            ChatMessage::assistant(None, None)
+        );
+    }
+
+    #[test]
+    fn skips_user_messages_whose_content_matches_no_scenario() {
+        let set = scenarios();
+        let history = [
+            message("user", "Status"),
+            message("user", "Limits"),
+            message("user", "unknown"),
+            message("assistant", "Status"),
+        ];
+
+        assert_eq!(prompt_of(&set, &history), Some("Limits"));
+    }
 }

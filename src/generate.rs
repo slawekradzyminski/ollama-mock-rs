@@ -270,4 +270,105 @@ mod tests {
             "Sorry, only these prompts are supported for this endpoint: (no scenarios configured)"
         );
     }
+
+    fn parse(json: &str) -> Result<GenerateRequest, serde_json::Error> {
+        serde_json::from_str(json)
+    }
+
+    #[test]
+    fn parses_a_request_with_ollama_defaults() {
+        let request = parse(r#"{"model": "m", "prompt": "p", "options": {"seed": 1}}"#).unwrap();
+
+        assert_eq!(
+            (request.model.as_str(), request.prompt.as_str()),
+            ("m", "p")
+        );
+        assert!(!request.think);
+        assert!(request.stream);
+    }
+
+    #[test]
+    fn treats_null_and_missing_fields_alike() {
+        let request = parse(r#"{"model": null, "think": null, "stream": null}"#).unwrap();
+
+        assert_eq!((request.model.as_str(), request.prompt.as_str()), ("", ""));
+        assert!(!request.think);
+        assert!(request.stream);
+    }
+
+    #[test]
+    fn rejects_fields_of_the_wrong_type() {
+        for json in [
+            r#"{"prompt": 1}"#,
+            r#"{"think": "yes"}"#,
+            r#"{"stream": 0}"#,
+        ] {
+            assert!(parse(json).is_err(), "{json}");
+        }
+    }
+
+    #[test]
+    fn says_so_when_every_response_is_blank() {
+        let set = ScenarioSet::new(
+            Path::new("test.json"),
+            vec![Scenario {
+                prompt: "Empty".into(),
+                chunks: vec![Chunk::Thinking("  ".into()), Chunk::Response(" ".into())],
+            }],
+        )
+        .unwrap();
+
+        assert_eq!(
+            reply(&set, "Empty", true),
+            (
+                "This scenario does not have a final response configured yet.".into(),
+                None
+            )
+        );
+    }
+
+    #[test]
+    fn leaves_thinking_out_unless_asked() {
+        assert_eq!(
+            reply(&scenarios(), "  PLAN ", false),
+            ("Final".into(), None)
+        );
+    }
+
+    #[test]
+    fn streams_thinking_tokens_in_the_thinking_field() {
+        let token = GenerateResponse::token("m", Piece::Thinking("hm".into()));
+
+        assert_eq!(
+            (token.response, token.thinking.as_deref(), token.done),
+            (None, Some("hm"), false)
+        );
+    }
+
+    #[test]
+    fn serializes_every_field_even_when_unused() {
+        let value = serde_json::to_value(GenerateResponse::done("m")).unwrap();
+        let mut keys: Vec<&str> = value
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        keys.sort_unstable();
+
+        assert_eq!(
+            keys,
+            [
+                "context",
+                "created_at",
+                "done",
+                "model",
+                "response",
+                "thinking",
+                "total_duration"
+            ]
+        );
+        assert_eq!(value["context"], serde_json::Value::Null);
+        assert_eq!(value["done"], true);
+    }
 }

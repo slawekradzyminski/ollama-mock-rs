@@ -386,4 +386,196 @@ mod tests {
         assert_eq!(price(&json!(1199.5)), "$1199.50");
         assert_eq!(price(&json!("n/a")), "an unknown price");
     }
+
+    #[test]
+    fn reports_a_failed_snapshot_lookup() {
+        let turn = [tool("get_product_snapshot", r#"{"error": "not found."}"#)];
+
+        assert_eq!(
+            compose(&answer(), &turn),
+            "The product snapshot lookup failed: not found."
+        );
+    }
+
+    #[test]
+    fn writes_a_non_text_error_as_json() {
+        let turn = [tool("list_products", r#"{"error": {"code": 500}}"#)];
+
+        assert_eq!(
+            compose(&answer(), &turn),
+            r#"The catalog lookup failed: {"code":500}."#
+        );
+    }
+
+    #[test]
+    fn treats_a_null_error_as_no_error() {
+        let turn = [tool(
+            "list_products",
+            r#"{"error": null, "products": [{"name": "A"}]}"#,
+        )];
+
+        assert_eq!(compose(&answer(), &turn), "In stock: A.");
+    }
+
+    #[test]
+    fn treats_a_missing_products_array_as_empty() {
+        for content in [r"{}", r#"{"products": "none"}"#] {
+            let turn = [tool("list_products", content)];
+            assert_eq!(compose(&answer(), &turn), "Nothing in stock.", "{content}");
+        }
+    }
+
+    #[test]
+    fn describes_products_with_missing_or_odd_fields() {
+        let turn = [tool(
+            "list_products",
+            r#"{"products": [
+                {"id": 1},
+                {"name": "Free", "price": 0, "stockQuantity": 0},
+                {"name": "Odd", "stockQuantity": "many"},
+                {"name": 42}
+            ]}"#,
+        )];
+
+        assert_eq!(
+            compose(&answer(), &turn),
+            "In stock: unknown, Free ($0.00, 0 in stock), Odd and 42."
+        );
+    }
+
+    #[test]
+    fn keeps_products_priced_exactly_at_the_limit_without_a_caveat() {
+        let turn = [tool(
+            "list_products",
+            r#"{"products": [{"name": "Edge", "price": 1500}, {"name": "Over", "price": 1500.5}]}"#,
+        )];
+        let answer = GroundedAnswer {
+            max_price: Some(1500.0),
+            ..answer()
+        };
+
+        assert_eq!(compose(&answer, &turn), "In stock: Edge ($1500.00).");
+    }
+
+    #[test]
+    fn writes_a_fractional_price_limit_as_given() {
+        let turn = [tool("list_products", r#"{"products": [{"name": "A"}]}"#)];
+        let answer = GroundedAnswer {
+            max_price: Some(999.99),
+            ..answer()
+        };
+
+        assert_eq!(
+            compose(&answer, &turn),
+            "In stock: A. The catalog list has no prices, so I cannot confirm which of them cost under $999.99."
+        );
+    }
+
+    #[test]
+    fn uses_the_empty_answer_when_every_product_is_too_expensive() {
+        let turn = [tool(
+            "list_products",
+            r#"{"products": [{"name": "Over", "price": 2000}]}"#,
+        )];
+        let answer = GroundedAnswer {
+            max_price: Some(1500.0),
+            ..answer()
+        };
+
+        assert_eq!(compose(&answer, &turn), "Nothing in stock.");
+    }
+
+    #[test]
+    fn falls_back_to_the_default_intro_when_it_is_blank() {
+        let turn = [tool("list_products", r#"{"products": [{"name": "A"}]}"#)];
+        let answer = GroundedAnswer {
+            list_intro: Some("   ".into()),
+            ..answer()
+        };
+
+        assert_eq!(compose(&answer, &turn), "The catalog returned: A.");
+    }
+
+    #[test]
+    fn appends_the_closing_even_without_tool_results() {
+        let answer = GroundedAnswer {
+            closing: Some("Ask again.".into()),
+            ..answer()
+        };
+
+        assert_eq!(
+            compose(&answer, &[]),
+            "No tool result was returned, so there is nothing from the catalog to report. Ask again."
+        );
+    }
+
+    #[test]
+    fn ignores_messages_that_are_not_tool_results() {
+        let not_a_tool = IncomingMessage {
+            role: Some("assistant".into()),
+            content: Some(PHONES.into()),
+            tool_name: Some("list_products".into()),
+        };
+
+        assert_eq!(
+            compose(&answer(), &[not_a_tool]),
+            "No tool result was returned, so there is nothing from the catalog to report."
+        );
+    }
+
+    #[test]
+    fn replaces_every_top_level_placeholder() {
+        let arguments = json!({ "a": FIRST_LISTED_PRODUCT_ID, "b": FIRST_LISTED_PRODUCT_ID });
+        let turn = [tool("list_products", r#"{"products": [{"id": -3}]}"#)];
+
+        assert_eq!(
+            resolve_arguments(arguments.as_object().unwrap(), &turn),
+            json!({ "a": -3, "b": -3 }).as_object().cloned()
+        );
+    }
+
+    #[test]
+    fn leaves_nested_placeholders_untouched() {
+        let arguments = json!({ "ids": [FIRST_LISTED_PRODUCT_ID] });
+
+        assert_eq!(
+            resolve_arguments(arguments.as_object().unwrap(), &[]),
+            arguments.as_object().cloned()
+        );
+    }
+
+    #[test]
+    fn needs_a_numeric_id_from_a_valid_list_result() {
+        let arguments = json!({ "productId": FIRST_LISTED_PRODUCT_ID });
+        for content in [
+            r#"{"products": [{"id": "7"}]}"#,
+            r#"{"products": [{"name": "No id"}]}"#,
+            r#"{"error": "down"}"#,
+            "not json",
+        ] {
+            let turn = [tool("list_products", content)];
+            assert_eq!(
+                resolve_arguments(arguments.as_object().unwrap(), &turn),
+                None,
+                "{content}"
+            );
+        }
+    }
+
+    #[test]
+    fn joins_names_in_plain_english() {
+        let names = |list: &[&str]| list.iter().map(ToString::to_string).collect::<Vec<_>>();
+
+        assert_eq!(join_names(&[]), "");
+        assert_eq!(join_names(&names(&["A"])), "A");
+        assert_eq!(join_names(&names(&["A", "B"])), "A and B");
+        assert_eq!(join_names(&names(&["A", "B", "C", "D"])), "A, B, C and D");
+    }
+
+    #[test]
+    fn strips_only_one_trailing_period() {
+        assert_eq!(strip_period("down."), "down");
+        assert_eq!(strip_period("wait..."), "wait..");
+        assert_eq!(strip_period("down"), "down");
+    }
 }
