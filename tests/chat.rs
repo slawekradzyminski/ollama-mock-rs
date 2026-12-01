@@ -1,4 +1,4 @@
-//! `POST /api/chat` without tools, checked against the Java mock 1.0.13.
+//! `POST /api/chat` without tools, against the shipped scenarios.
 
 mod common;
 

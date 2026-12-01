@@ -1,4 +1,4 @@
-//! `POST /api/generate`. Compare with `GenerateService.java`.
+//! `POST /api/generate`: answers from the generate scenarios.
 
 use std::sync::Arc;
 
@@ -45,7 +45,7 @@ pub(crate) fn streams_by_default() -> bool {
 }
 
 /// One response object: the whole reply, or one streamed token. Every field is
-/// always present, `null` when unused, like the Java mock.
+/// always present, `null` when unused; clients rely on that shape.
 #[derive(Debug, Serialize)]
 pub struct GenerateResponse {
     pub model: String,
@@ -152,10 +152,8 @@ impl StreamedReply for GenerateResponse {
 }
 
 /// The whole answer to `prompt`: the last response chunk, plus every thinking
-/// chunk joined together when `think` is on.
-///
-/// Deliberately unlike the Java mock, which always answers `thinking: null`
-/// here: real Ollama returns the thinking text in non-streamed replies too.
+/// chunk joined together when `think` is on, as real Ollama does in
+/// non-streamed replies.
 fn reply(scenarios: &ScenarioSet, prompt: &str, think: bool) -> (String, Option<String>) {
     let Some(scenario) = scenarios.find(prompt) else {
         return (unsupported_prompt(scenarios), None);

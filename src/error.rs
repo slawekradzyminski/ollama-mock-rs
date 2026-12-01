@@ -50,7 +50,7 @@ impl IntoResponse for ApiError {
 }
 
 /// Lets a handler write `let Json(body) = payload?;`. Axum answers a body with
-/// wrong types with 422 by default; Ollama and the Java mock answer 400.
+/// wrong types with 422 by default; Ollama answers 400, so this does too.
 ///
 /// The status axum picked tells the cases apart. Matching on it is simpler than
 /// matching the nested rejection enums: a body over the limit arrives as

@@ -145,14 +145,14 @@ fn ndjson_line(value: &impl Serialize) -> Result<Vec<u8>, serde_json::Error> {
     Ok(line)
 }
 
-/// `true` unless `text` is empty or only whitespace, like Spring's `hasText`.
+/// `true` unless `text` is empty or only whitespace.
 #[must_use]
 pub fn has_text(text: &str) -> bool {
     !text.trim().is_empty()
 }
 
-/// UTC time with a `Z` and only as many fraction digits as needed, like Java's
-/// `OffsetDateTime.now(ZoneOffset.UTC).toString()`.
+/// UTC time with a `Z` and only as many fraction digits as needed
+/// (`2026-01-01T12:00:00.123Z`); clients parse this format.
 #[must_use]
 pub fn now() -> String {
     Utc::now().to_rfc3339_opts(SecondsFormat::AutoSi, true)

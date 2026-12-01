@@ -41,7 +41,7 @@ pub struct AppState {
 /// conversation is a few kilobytes.
 pub const MAX_BODY_BYTES: usize = 2 * 1024 * 1024;
 
-/// Builds the HTTP application. Each lesson adds a route here.
+/// Builds the HTTP application with every route and the shared middleware.
 pub fn app(state: AppState) -> Router {
     let routes = Router::new()
         .route("/api/version", get(handlers::version))

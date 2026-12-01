@@ -1,6 +1,5 @@
 //! Tool calling: `POST /api/chat/tools`, `/api/chat` with `tools`, and
-//! `GET /api/chat/tools/definitions`. Compare with
-//! `ChatToolsService.java` and `ToolDefinitionCatalog.java`.
+//! `GET /api/chat/tools/definitions`.
 //!
 //! A conversation runs in stages. The user's prompt starts the scenario's
 //! `user` stage, which usually calls a tool. The client runs the tool and

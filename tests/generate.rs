@@ -1,5 +1,4 @@
-//! `POST /api/generate` with `"stream": false`, checked against what the Java mock
-//! 1.0.13 answers for the same requests.
+//! `POST /api/generate` with `"stream": false`, against the shipped scenarios.
 
 mod common;
 
@@ -198,7 +197,7 @@ async fn ignores_fields_the_mock_does_not_use() {
     assert_eq!(body["response"], QUOTE);
 }
 
-/// Jackson clients, such as the backend, send unset fields as `null`.
+/// Some clients, such as the backend, send unset fields as `null`.
 #[tokio::test]
 async fn treats_null_fields_like_missing_ones() {
     let (status, body) = post_json(

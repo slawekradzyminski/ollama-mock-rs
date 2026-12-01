@@ -45,7 +45,7 @@ jobs:
             --env OLLAMA_MOCK_TOOL_DELAY=0ms \
             ollama-mock-rs:ci
           trap 'docker rm --force ollama-mock-rs-ci' EXIT
-          # The same contract script the Java mock's CI runs.
+          # The HTTP contract every release must keep.
           if ! ./scripts/container-smoke.sh http://127.0.0.1:11435; then
             docker logs ollama-mock-rs-ci
             exit 1
