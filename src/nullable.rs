@@ -79,4 +79,24 @@ mod tests {
         );
         assert!(parse(r#"{"stream": "no"}"#).is_err());
     }
+
+    #[derive(Debug, Deserialize, PartialEq)]
+    struct Text {
+        #[serde(default, deserialize_with = "super::or_default")]
+        name: String,
+    }
+
+    #[test]
+    fn turns_a_null_string_into_an_empty_one() {
+        let parsed: Text = serde_json::from_str(r#"{"name": null}"#).unwrap();
+
+        assert_eq!(parsed.name, "");
+        assert!(serde_json::from_str::<Text>(r#"{"name": 1}"#).is_err());
+    }
+
+    #[test]
+    fn rejects_numbers_for_stream() {
+        assert!(parse(r#"{"stream": 1}"#).is_err());
+        assert!(parse(r#"{"tools": "a"}"#).is_err());
+    }
 }

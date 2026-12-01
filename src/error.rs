@@ -65,3 +65,73 @@ impl From<JsonRejection> for ApiError {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use axum::body::Body;
+    use axum::extract::FromRequest;
+    use axum::http::{Request, header};
+    use http_body_util::BodyExt;
+    use serde_json::Value;
+
+    use super::*;
+
+    async fn wire(error: ApiError) -> (StatusCode, Value) {
+        let response = error.into_response();
+        let status = response.status();
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        (status, serde_json::from_slice(&bytes).unwrap())
+    }
+
+    #[tokio::test]
+    async fn answers_each_error_with_its_status_and_an_error_body() {
+        for (error, status, message) in [
+            (ApiError::BadRequest("bad".into()), 400, "bad"),
+            (
+                ApiError::ModelNotFound("m:1".into()),
+                404,
+                "model 'm:1' not found",
+            ),
+            (ApiError::PayloadTooLarge("big".into()), 413, "big"),
+            (ApiError::UnsupportedMediaType("type".into()), 415, "type"),
+            (ApiError::Internal("oops".into()), 500, "oops"),
+        ] {
+            assert_eq!(
+                wire(error).await,
+                (
+                    StatusCode::from_u16(status).unwrap(),
+                    json!({ "error": message })
+                )
+            );
+        }
+    }
+
+    async fn rejection(content_type: Option<&str>, body: &str) -> ApiError {
+        let mut request = Request::post("/");
+        if let Some(content_type) = content_type {
+            request = request.header(header::CONTENT_TYPE, content_type);
+        }
+        let request = request.body(Body::from(body.to_owned())).unwrap();
+        let rejection = Json::<serde_json::Map<String, Value>>::from_request(request, &())
+            .await
+            .unwrap_err();
+        ApiError::from(rejection)
+    }
+
+    #[tokio::test]
+    async fn maps_json_rejections_to_ollama_statuses() {
+        assert!(matches!(
+            rejection(None, "{}").await,
+            ApiError::UnsupportedMediaType(_)
+        ));
+        assert!(matches!(
+            rejection(Some("application/json"), "{oops").await,
+            ApiError::BadRequest(_)
+        ));
+        // axum answers 422 for valid JSON of the wrong shape; Ollama says 400.
+        assert!(matches!(
+            rejection(Some("application/json"), "[1]").await,
+            ApiError::BadRequest(_)
+        ));
+    }
+}
