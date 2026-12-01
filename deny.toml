@@ -6,7 +6,7 @@ all-features = false
 [advisories]
 # Defaults: vulnerabilities and unmaintained crates fail the check.
 ignore = [
-    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained with no successor release; it formats the Ollama `created_at` timestamps the Java mock's clients parse. Replacing it (jiff or time) is a separate change." },
+    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained with no successor release; it formats the Ollama `created_at` timestamps clients parse. Replacing it (jiff or time) is a separate change." },
 ]
 
 [licenses]

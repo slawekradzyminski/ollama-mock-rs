@@ -4,7 +4,7 @@ version = "1.2.0"
 edition = "2024"
 # The toolchain pinned in rust-toolchain.toml; nothing older is tested.
 rust-version = "1.100"
-description = "Rust port of ollama-mock (learning project)"
+description = "Scenario-driven mock of the Ollama HTTP API for tests and demos"
 repository = "https://github.com/slawekradzyminski/ollama-mock-rs"
 # Not a library on crates.io: shipped as a container image only.
 publish = false

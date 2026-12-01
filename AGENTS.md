@@ -1,6 +1,6 @@
 # ollama-mock-rs contributor guide
 
-A Rust port of `ollama-mock`, built lesson by lesson (see `LESSONS.md`).
+A scenario-driven mock of the Ollama HTTP API (see `README.md`).
 
 ## Communication language
 
@@ -32,5 +32,8 @@ cargo test --locked
 
 - Streaming must be lossless: concatenating the streamed tokens gives back the
   scenario text exactly.
-- Match the Java `ollama-mock` responses unless a lesson deliberately changes
-  them; note any intentional difference in a test.
+- Responses are a contract for existing clients (the awesome-localstack
+  backend and frontend, the e2e suites, the AI Testers API course). Change a
+  response shape only deliberately, and pin the new shape in a test.
+- `scripts/container-smoke.sh` is the container contract CI checks; keep it
+  passing.
