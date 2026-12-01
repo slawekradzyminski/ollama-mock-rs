@@ -1,5 +1,4 @@
-//! `GET /api/version`, the one handler without a module of its own. Compare
-//! with `OllamaMetadataController.java`.
+//! `GET /api/version`, the one handler without a module of its own.
 
 use axum::{Json, extract::State};
 use serde::Serialize;
@@ -17,7 +16,7 @@ pub struct VersionResponse {
     timestamp: String,
 }
 
-/// Worked example (lesson 0): read shared state, return JSON.
+/// Reports the mock's version and default model.
 pub async fn version(State(state): State<Arc<AppState>>) -> Json<VersionResponse> {
     Json(VersionResponse {
         version: state.config.version.clone(),

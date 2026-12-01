@@ -1,9 +1,9 @@
 //! Request fields that may be missing **or `null`**.
 //!
-//! `#[serde(default)]` only covers a missing field. Java clients built on
-//! Jackson, such as the awesome-localstack backend, also send unset fields as
-//! an explicit `null` (`"stream": null`), which serde rejects for a `bool` or a
-//! `Vec`. Spring treats both the same, so these helpers do too. Use them with
+//! `#[serde(default)]` only covers a missing field. Some clients, such as the
+//! awesome-localstack backend, also send unset fields as an explicit `null`
+//! (`"stream": null`), which serde rejects for a `bool` or a `Vec`. These
+//! helpers treat both the same. Use them with
 //! `#[serde(default, deserialize_with = "...")]`: `default` handles the missing
 //! field, the function handles `null`.
 

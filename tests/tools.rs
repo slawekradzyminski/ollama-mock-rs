@@ -1,5 +1,5 @@
 //! Tool calling over HTTP: a whole conversation, both endpoints, both modes,
-//! checked against the Java mock 1.0.13.
+//! against the shipped scenarios.
 
 mod common;
 

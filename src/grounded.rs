@@ -1,7 +1,7 @@
 //! Builds tool-chat answers from the tool messages of the current turn: the
 //! products a `list_products` result returned and the product a
 //! `get_product_snapshot` result described. Nothing outside those results is
-//! named. Compare with `ToolAnswerComposer.java`.
+//! named.
 //!
 //! Tool results arrive as JSON text whose shape we do not control, so they are
 //! read as `serde_json::Value` rather than into structs.
@@ -88,7 +88,7 @@ fn describe_list(answer: &GroundedAnswer, result: &Value) -> String {
         .collect();
     let unpriced = matching.iter().any(|product| !product["price"].is_number());
     let caveat = match (answer.max_price, unpriced) {
-        // `{}` prints 1500.0 as "1500", like Java's `stripTrailingZeros`.
+        // `{}` prints 1500.0 as "1500", without trailing zeros.
         (Some(max_price), true) => format!(
             " The catalog list has no prices, so I cannot confirm which of them cost under ${max_price}."
         ),

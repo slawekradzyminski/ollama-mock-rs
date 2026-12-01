@@ -1,5 +1,4 @@
-//! Configuration read from environment variables, mirroring the Java
-//! `application.properties` (`OLLAMA_MOCK_*`).
+//! Configuration read from environment variables (`PORT` and `OLLAMA_MOCK_*`).
 
 use std::env;
 use std::fmt;

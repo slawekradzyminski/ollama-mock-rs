@@ -1,6 +1,5 @@
-//! `POST /api/chat`. Compare with `ChatService.java` and
-//! `ChatDialogueScenarioRepository.java`. Requests with tools are handed to
-//! `tools.rs`.
+//! `POST /api/chat`: answers from the dialog scenarios. Requests with tools
+//! are handed to `tools.rs`.
 
 use std::sync::Arc;
 
@@ -21,7 +20,7 @@ use crate::tools::{self, ToolCall};
 
 const UNSUPPORTED_PROMPT: &str = "Sorry, only these chat prompts are supported:";
 const NO_SCENARIOS: &str = "(no chat prompts configured)";
-/// How a non-streamed reply joins the text of several chunks, like Java.
+/// How a non-streamed reply joins the text of several chunks.
 const SECTION_BREAK: &str = "\n\n";
 
 /// Request body. Unlike `/api/generate`, the model is optional (blank means the
@@ -33,7 +32,7 @@ pub struct ChatRequest {
     pub model: String,
     #[serde(default, deserialize_with = "crate::nullable::or_default")]
     pub messages: Vec<IncomingMessage>,
-    /// Tool definitions; any at all switch to the tool-calling flow (lesson 6).
+    /// Tool definitions; any at all switch to the tool-calling flow.
     #[serde(default, deserialize_with = "crate::nullable::or_default")]
     pub tools: Vec<serde_json::Value>,
     #[serde(default, deserialize_with = "crate::nullable::or_default")]
@@ -60,7 +59,7 @@ pub struct IncomingMessage {
 
 impl IncomingMessage {
     /// Whether the message has `role`, ignoring case: clients send `"user"`
-    /// and `"USER"` alike, as the Java mock's `equalsIgnoreCase` accepts.
+    /// and `"USER"` alike.
     pub(crate) fn has_role(&self, role: &str) -> bool {
         self.role
             .as_deref()
@@ -191,7 +190,7 @@ pub async fn chat(
 
 /// The scenario for the newest user message that has one. Walking back through
 /// the history means a follow-up like "And what else?" keeps answering the
-/// last known prompt, as the Java mock does since 1.0.12. Tool chat uses the
+/// last known prompt. Tool chat uses the
 /// same rule, so this is generic over the kind of scenario.
 ///
 /// The result borrows from `scenarios` only, never from `messages`. With two

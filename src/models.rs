@@ -1,4 +1,4 @@
-//! The models this mock pretends to have pulled. Compare with `ModelCatalog.java`.
+//! The models this mock pretends to have pulled.
 
 /// Extra models accepted besides the default. The frontend's default model and
 /// the Docker Model Runner names stay accepted, so the UI works out of the box.

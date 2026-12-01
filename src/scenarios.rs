@@ -96,7 +96,7 @@ pub struct Stage {
     /// For `Trigger::Tool`: the tool whose result starts this stage.
     #[serde(default)]
     pub tool_name: Option<String>,
-    /// Accepted for compatibility; the Java mock never streams it either.
+    /// Accepted in tool scenario files, but never streamed.
     #[serde(default)]
     pub thinking: Option<String>,
     #[serde(default)]
@@ -318,7 +318,7 @@ impl Scenarios {
     /// # Errors
     ///
     /// Returns the first [`ScenarioError`] found. A missing file is an error,
-    /// unlike in the Java mock, which starts with no scenarios instead.
+    /// so a typo in the directory fails at startup instead of serving nothing.
     pub fn load(dir: &Path) -> Result<Self, ScenarioError> {
         Ok(Self {
             generate: ScenarioSet::load(&dir.join(GENERATE_FILE))?,
@@ -328,7 +328,7 @@ impl Scenarios {
     }
 }
 
-/// Matches the Java mock: `prompt.trim().toLowerCase(Locale.ROOT)`.
+/// Prompts match ignoring case and surrounding whitespace.
 fn normalize(prompt: &str) -> String {
     prompt.trim().to_lowercase()
 }

@@ -1,4 +1,4 @@
-//! Parses delays written the way Spring Boot accepts them: `50ms`, `1s`, `2m`.
+//! Parses delays such as `50ms`, `1s` or `2m`.
 
 use std::fmt;
 use std::time::Duration;
@@ -35,8 +35,7 @@ impl fmt::Display for ParseDurationError {
 impl std::error::Error for ParseDurationError {}
 
 /// Parses `"<number><unit>"`, where the unit is one of `ns`, `us`, `ms`, `s`,
-/// `m`, `h` or `d` (case-insensitive). A bare number means milliseconds, as in
-/// Spring Boot.
+/// `m`, `h` or `d` (case-insensitive). A bare number means milliseconds.
 ///
 /// ```
 /// use std::time::Duration;
