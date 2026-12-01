@@ -32,8 +32,9 @@ cargo test --locked
 
 - Streaming must be lossless: concatenating the streamed tokens gives back the
   scenario text exactly.
-- Responses are a contract for existing clients (the awesome-localstack
-  backend and frontend, the e2e suites, the AI Testers API course). Change a
+- Responses are a contract for existing clients (awesome-localstack's
+  llm-service, which serves the Ollama API behind the gateway, the backend's
+  own Ollama endpoints, the frontend, the e2e suites, the AI Testers API course). Change a
   response shape only deliberately, and pin the new shape in a test.
 - `scripts/container-smoke.sh` is the container contract CI checks; keep it
   passing.
