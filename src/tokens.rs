@@ -247,4 +247,93 @@ mod tests {
     fn makes_newlines_and_tabs_printable() {
         assert_eq!(printable("line one\n\tline two"), "line one\\n\\tline two");
     }
+
+    #[test]
+    fn joining_the_tokens_always_gives_back_the_input() {
+        for text in [
+            "",
+            " ",
+            "\n",
+            "\r\n",
+            "  leading",
+            "trailing \t ",
+            "a\r\nb",
+            "1234",
+            "3.14159",
+            "'",
+            "''",
+            "rock'n'roll",
+            "🙂 emoji 🙂",
+            "日本語のテキストです",
+            "e\u{301}cole",
+            "-internationalization",
+            "a!!!\n\n\nb",
+            "$100.00/mo",
+            "  \n  \n  ",
+        ] {
+            let tokens = tokenize(text);
+            assert_eq!(tokens.concat(), text, "{text:?}");
+            assert!(tokens.iter().all(|token| !token.is_empty()), "{text:?}");
+        }
+    }
+
+    #[test]
+    fn splits_numbers_into_single_digits() {
+        assert_eq!(tokenize("2026"), ["2", "0", "2", "6"]);
+        assert_eq!(tokenize("v2 x"), ["v", "2", " x"]);
+    }
+
+    #[test]
+    fn keeps_line_endings_together() {
+        assert_eq!(tokenize("a\r\nb"), ["a", "\r\n", "b"]);
+        assert_eq!(tokenize("a\n\r\nb"), ["a", "\n\r\n", "b"]);
+    }
+
+    #[test]
+    fn glues_a_tab_or_leading_space_to_the_word_after_it() {
+        assert_eq!(tokenize("a\tb"), ["a", "\tb"]);
+        assert_eq!(tokenize("  hi"), [" ", " hi"]);
+    }
+
+    #[test]
+    fn handles_apostrophes_that_are_not_contractions() {
+        assert_eq!(tokenize("'"), ["'"]);
+        assert_eq!(tokenize("'sup"), ["'s", "up"]);
+        assert_eq!(tokenize("rock'n'roll"), ["rock", "'n", "'roll"]);
+    }
+
+    #[test]
+    fn treats_emoji_as_symbols() {
+        assert_eq!(tokenize("🙂 ok"), ["🙂", " ok"]);
+        assert_eq!(tokenize("ok 🙂"), ["ok", " 🙂"]);
+    }
+
+    #[test]
+    fn keeps_words_up_to_eight_letters_whole() {
+        assert_eq!(tokenize("abcdefgh"), ["abcdefgh"]);
+        assert_eq!(tokenize("abcdefghi"), ["abcde", "fghi"]);
+        assert_eq!(tokenize("abcdefghijkl"), ["abcdef", "ghijkl"]);
+        assert_eq!(tokenize("abcdefghijklm"), ["abcde", "fghi", "jklm"]);
+    }
+
+    #[test]
+    fn keeps_the_prefix_with_the_first_piece_of_a_long_word() {
+        assert_eq!(tokenize(" abcdefghi"), [" abcde", "fghi"]);
+        assert_eq!(tokenize("-abcdefghi"), ["-abcde", "fghi"]);
+    }
+
+    #[test]
+    fn splits_long_non_latin_words_between_characters() {
+        assert_eq!(tokenize("日本語"), ["日本語"]);
+        assert_eq!(
+            tokenize("日本語のテキストです"),
+            ["日本語のテ", "キストです"]
+        );
+    }
+
+    #[test]
+    fn leaves_other_characters_printable_as_they_are() {
+        assert_eq!(printable(""), "");
+        assert_eq!(printable("a\rb"), "a\rb");
+    }
 }

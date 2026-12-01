@@ -594,4 +594,170 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn an_empty_set_finds_nothing() {
+        let set = ScenarioSet::<Scenario>::from_json(path(), r#"{"scenarios": []}"#).unwrap();
+
+        assert!(set.is_empty());
+        assert_eq!(set.len(), 0);
+        assert!(set.find("anything").is_none());
+        assert_eq!(set.prompts().count(), 0);
+    }
+
+    #[test]
+    fn matches_non_ascii_prompts_ignoring_case() {
+        let set = ScenarioSet::new(path(), vec![scenario("Zażółć gęślą", answer("ok"))]).unwrap();
+
+        assert!(set.find("ZAŻÓŁĆ GĘŚLĄ").is_some());
+        let duplicate = ScenarioSet::new(
+            path(),
+            vec![
+                scenario("zażółć", answer("1")),
+                scenario("ZAŻÓŁĆ", answer("2")),
+            ],
+        );
+        assert!(matches!(
+            duplicate,
+            Err(ScenarioError::DuplicatePrompt { .. })
+        ));
+    }
+
+    #[test]
+    fn keeps_inner_whitespace_significant() {
+        let set =
+            ScenarioSet::new(path(), vec![scenario("Summarize the plan", answer("ok"))]).unwrap();
+
+        assert!(set.find("Summarize  the plan").is_none());
+    }
+
+    #[test]
+    fn accepts_a_blank_response_chunk_as_a_response() {
+        assert!(ScenarioSet::new(path(), vec![scenario("Hi", answer("  "))]).is_ok());
+    }
+
+    #[test]
+    fn rejects_files_without_the_scenarios_list_or_with_wrong_types() {
+        for json in [
+            "{}",
+            r#"{"scenarios": {}}"#,
+            r#"{"scenarios": [{"prompt": 1, "chunks": []}]}"#,
+            r#"{"scenarios": [{"prompt": "Hi", "chunks": [{"response": 1}]}]}"#,
+            r#"{"scenarios": [], "version": 2}"#,
+        ] {
+            let error = ScenarioSet::<Scenario>::from_json(path(), json).unwrap_err();
+            assert!(
+                matches!(error, ScenarioError::Parse { .. }),
+                "{json}: {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn explains_every_load_error_with_the_path() {
+        use std::error::Error;
+
+        let parse = ScenarioSet::<Scenario>::from_json(path(), "[").unwrap_err();
+        assert_eq!(parse.to_string(), "test.json is not a valid scenario file");
+        assert!(parse.source().is_some());
+
+        let no_response = ScenarioSet::new(
+            path(),
+            vec![scenario("Hi", vec![Chunk::Thinking("x".into())])],
+        )
+        .unwrap_err();
+        assert_eq!(
+            no_response.to_string(),
+            r#"test.json: the scenario for "Hi" has no response chunk"#
+        );
+        assert!(no_response.source().is_none());
+
+        let invalid =
+            tools(&TOOL_SCENARIO.replace(r#", "response": "Here they are.""#, "")).unwrap_err();
+        assert_eq!(
+            invalid.to_string(),
+            r#"test.json: the scenario for "Phones?" is invalid: a stage has no response, grounded answer or toolCall"#
+        );
+    }
+
+    #[test]
+    fn finds_tool_stages_only_by_trigger_tool() {
+        let json = r#"{"scenarios": [{"name": "n", "prompt": "P", "stages": [
+            {"trigger": "user", "toolName": "list_products", "response": "first"},
+            {"trigger": "user", "response": "second"},
+            {"trigger": "tool", "toolName": "list_products", "response": "after list"}
+        ]}]}"#;
+        let set = tools(json).unwrap();
+        let scenario = set.find("P").unwrap();
+
+        assert_eq!(
+            scenario.user_stage().unwrap().response.as_deref(),
+            Some("first")
+        );
+        assert_eq!(
+            scenario
+                .tool_stage("list_products")
+                .unwrap()
+                .response
+                .as_deref(),
+            Some("after list")
+        );
+    }
+
+    #[test]
+    fn accepts_stages_with_only_a_grounded_answer() {
+        let json = r#"{"scenarios": [{"name": "n", "prompt": "P", "stages": [
+            {"trigger": "user", "grounded": {"maxPrice": 1500, "closing": "Bye."}}
+        ]}]}"#;
+        let set = tools(json).unwrap();
+        let grounded = set
+            .find("P")
+            .unwrap()
+            .user_stage()
+            .unwrap()
+            .grounded
+            .clone();
+
+        assert_eq!(
+            grounded,
+            Some(GroundedAnswer {
+                list_intro: None,
+                empty_answer: None,
+                max_price: Some(1500.0),
+                closing: Some("Bye.".into()),
+            })
+        );
+    }
+
+    #[test]
+    fn defaults_tool_call_arguments_to_empty() {
+        let json = r#"{"scenarios": [{"name": "n", "prompt": "P", "stages": [
+            {"trigger": "user", "toolCall": {"name": "list_products"}}
+        ]}]}"#;
+        let set = tools(json).unwrap();
+        let call = set
+            .find("P")
+            .unwrap()
+            .user_stage()
+            .unwrap()
+            .tool_call
+            .clone();
+
+        assert_eq!(
+            call,
+            Some(ToolCallTemplate {
+                name: "list_products".into(),
+                arguments: serde_json::Map::new(),
+            })
+        );
+    }
+
+    #[test]
+    fn rejects_unknown_grounded_fields() {
+        let json = r#"{"scenarios": [{"name": "n", "prompt": "P", "stages": [
+            {"trigger": "user", "grounded": {"intro": "x"}}
+        ]}]}"#;
+
+        assert!(matches!(tools(json), Err(ScenarioError::Parse { .. })));
+    }
 }

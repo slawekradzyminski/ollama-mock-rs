@@ -554,4 +554,143 @@ mod tests {
             "boolean"
         );
     }
+
+    #[test]
+    fn lists_the_prompts_when_there_is_no_user_message() {
+        assert_eq!(
+            reply(&scenarios(), &[]),
+            Reply::Text("Sorry, only these chat tool prompts are supported:\n- Phones?".into())
+        );
+        assert_eq!(
+            reply(&ScenarioSet::default(), &[user("Phones?")]),
+            Reply::Text(
+                "Sorry, only these chat tool prompts are supported: (no tool prompts configured)"
+                    .into()
+            )
+        );
+    }
+
+    #[test]
+    fn matches_the_tool_name_of_a_result_ignoring_case() {
+        let messages = [user("Phones?"), tool("LIST_PRODUCTS", PHONES)];
+
+        assert!(matches!(
+            reply(&scenarios(), &messages),
+            Reply::Stage { call: Some(call), .. } if call.name == "get_product_snapshot"
+        ));
+    }
+
+    #[test]
+    fn treats_a_tool_result_without_a_tool_name_as_unconfigured() {
+        for name in [None, Some("  ")] {
+            let latest = IncomingMessage {
+                role: Some("tool".into()),
+                content: Some(PHONES.into()),
+                tool_name: name.map(Into::into),
+            };
+            assert!(matches!(
+                reply(&scenarios(), &[user("Phones?"), latest]),
+                Reply::Text(text) if text.contains("is not configured yet")
+            ));
+        }
+    }
+
+    #[test]
+    fn skips_messages_without_a_role_when_finding_the_stage() {
+        let roleless = IncomingMessage {
+            role: Some(" ".into()),
+            content: Some("x".into()),
+            tool_name: None,
+        };
+
+        assert!(matches!(
+            reply(&scenarios(), &[user("Phones?"), roleless]),
+            Reply::Stage { call: Some(call), .. } if call.name == "list_products"
+        ));
+    }
+
+    #[test]
+    fn treats_the_whole_history_as_the_turn_without_a_user_message() {
+        let messages = [tool("list_products", PHONES), tool("list_products", "{}")];
+
+        assert_eq!(current_turn(&messages).len(), 2);
+    }
+
+    const NO_GROUNDED: &str = r#"{"scenarios": [{"name": "n", "prompt": "Pick", "stages": [
+        {"trigger": "user", "response": "Let me see.", "toolCall": {"name": "list_products"}},
+        {"trigger": "tool", "toolName": "list_products",
+         "toolCall": {"name": "get_product_snapshot", "arguments": {"productId": "{{firstListedProductId}}"}}}
+    ]}]}"#;
+
+    #[test]
+    fn says_and_calls_in_one_stage() {
+        let set = ScenarioSet::from_json(Path::new("test.json"), NO_GROUNDED).unwrap();
+
+        assert_eq!(
+            reply(&set, &[user("pick")]),
+            Reply::Stage {
+                content: Some("Let me see.".into()),
+                call: Some(call("list_products", &json!({}))),
+            }
+        );
+    }
+
+    #[test]
+    fn falls_back_to_a_fixed_answer_without_a_grounded_stage() {
+        let set = ScenarioSet::from_json(Path::new("test.json"), NO_GROUNDED).unwrap();
+        let messages = [user("Pick"), tool("list_products", r#"{"products": []}"#)];
+
+        assert_eq!(
+            reply(&set, &messages),
+            Reply::Stage {
+                content: Some("The catalog returned no matching products.".into()),
+                call: None,
+            }
+        );
+    }
+
+    #[test]
+    fn streams_content_tokens_and_tool_calls_as_assistant_messages() {
+        let content =
+            <ChatResponse as StreamedReply<ToolPiece>>::token("m", ToolPiece::Content("Hi".into()));
+        let called = <ChatResponse as StreamedReply<ToolPiece>>::token(
+            "m",
+            ToolPiece::Call(ToolCall {
+                id: "toolcall-1".into(),
+                function: call("list_products", &json!({ "limit": 5 })),
+            }),
+        );
+        let done = <ChatResponse as StreamedReply<ToolPiece>>::done("m");
+
+        assert_eq!(
+            serde_json::to_value(&content).unwrap()["message"],
+            json!({"role": "assistant", "content": "Hi", "thinking": null, "tool_calls": [], "tool_name": null})
+        );
+        assert_eq!(
+            serde_json::to_value(&called).unwrap()["message"],
+            json!({
+                "role": "assistant",
+                "content": null,
+                "thinking": null,
+                "tool_calls": [{"id": "toolcall-1", "function": {"name": "list_products", "arguments": {"limit": 5}}}],
+                "tool_name": null
+            })
+        );
+        assert!(!content.done && !called.done);
+        assert_eq!((done.message, done.done), (None, true));
+    }
+
+    #[test]
+    fn writes_tool_definition_properties_in_key_order() {
+        let definitions = serde_json::to_string(&tool_definitions()).unwrap();
+        let order: Vec<usize> = ["\"category\"", "\"inStockOnly\"", "\"limit\"", "\"offset\""]
+            .iter()
+            .map(|key| definitions.find(key).unwrap())
+            .collect();
+
+        assert!(order.is_sorted(), "{definitions}");
+        let value = serde_json::to_value(tool_definitions()).unwrap();
+        assert_eq!(value[1]["function"]["parameters"]["oneOf"], json!([]));
+        assert_eq!(value[0]["function"]["parameters"]["type"], "object");
+    }
 }

@@ -161,4 +161,42 @@ mod tests {
             r#"unknown unit "x", expected one of ns, us, ms, s, m, h, d"#
         );
     }
+
+    #[test]
+    fn accepts_zero_in_any_unit_and_the_largest_values_that_fit() {
+        assert_eq!(parse_duration("0d"), Ok(Duration::ZERO));
+        assert_eq!(
+            parse_duration(&format!("{}ns", u64::MAX)),
+            Ok(Duration::from_nanos(u64::MAX))
+        );
+        assert_eq!(
+            parse_duration(&format!("{}s", u64::MAX)),
+            Ok(Duration::from_secs(u64::MAX))
+        );
+    }
+
+    #[test]
+    fn rejects_a_space_between_number_and_unit() {
+        assert_eq!(
+            parse_duration("5 ms"),
+            Err(ParseDurationError::UnknownUnit(" ms".into()))
+        );
+    }
+
+    #[test]
+    fn rejects_non_ascii_digits() {
+        assert_eq!(
+            parse_duration("５ms"),
+            Err(ParseDurationError::MissingNumber)
+        );
+    }
+
+    #[test]
+    fn explains_the_other_errors() {
+        assert_eq!(ParseDurationError::Empty.to_string(), "duration is empty");
+        assert_eq!(
+            ParseDurationError::TooLarge.to_string(),
+            "duration is too large"
+        );
+    }
 }

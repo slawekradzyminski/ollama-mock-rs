@@ -93,4 +93,26 @@ mod tests {
         assert_eq!(resolve("qwen3.5:2b", &extra(), "m"), None);
         assert_eq!(resolve("qwen3.5:2b", &extra(), "qwen3.5"), None);
     }
+
+    #[test]
+    fn ignores_surrounding_whitespace_but_echoes_the_name_as_sent() {
+        assert_eq!(
+            resolve("qwen3.5:2b", &[], " qwen3.5:2b "),
+            Some(" qwen3.5:2b ")
+        );
+    }
+
+    #[test]
+    fn compares_namespaced_names_ignoring_case() {
+        let extra = extra();
+
+        assert_eq!(
+            resolve("qwen3.5:2b", &extra, "HF.CO/Unsloth/qwen3.5-2b-gguf:q4_k_m"),
+            Some("HF.CO/Unsloth/qwen3.5-2b-gguf:q4_k_m")
+        );
+        assert_eq!(
+            resolve("qwen3.5:2b", &extra, "hf.co/unsloth/Qwen3.5-2B-GGUF"),
+            None
+        );
+    }
 }

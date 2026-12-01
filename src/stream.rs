@@ -246,4 +246,122 @@ mod tests {
             "{time}"
         );
     }
+
+    #[test]
+    fn has_text_needs_a_non_whitespace_character() {
+        assert!(!has_text(""));
+        assert!(!has_text(" \t\n"));
+        assert!(has_text("a"));
+        assert!(has_text("  a  "));
+    }
+
+    #[test]
+    fn skips_blank_thinking_even_when_asked_for_it() {
+        let scenario = Scenario {
+            prompt: "P".into(),
+            chunks: vec![Chunk::Thinking("   ".into()), Chunk::Response("Hi".into())],
+        };
+
+        assert_eq!(
+            scenario_pieces(&scenario, true),
+            [Piece::Response("Hi".into())]
+        );
+    }
+
+    #[test]
+    fn turns_empty_text_into_no_tokens() {
+        assert_eq!(text_pieces(""), Vec::<Piece>::new());
+    }
+
+    #[test]
+    fn lists_prompts_in_file_order_one_per_line() {
+        let set = ScenarioSet::new(
+            Path::new("test.json"),
+            vec![
+                Scenario {
+                    prompt: "B".into(),
+                    chunks: vec![Chunk::Response("b".into())],
+                },
+                Scenario {
+                    prompt: "A".into(),
+                    chunks: vec![Chunk::Response("a".into())],
+                },
+            ],
+        )
+        .unwrap();
+
+        assert_eq!(supported_prompts(&set, "P:", "-"), "P:\n- B\n- A");
+    }
+
+    /// A minimal line type, so the stream is tested without an endpoint.
+    #[derive(Serialize)]
+    struct Line {
+        model: String,
+        text: Option<&'static str>,
+        done: bool,
+    }
+
+    impl StreamedReply<&'static str> for Line {
+        fn token(model: &str, item: &'static str) -> Self {
+            Self {
+                model: model.into(),
+                text: Some(item),
+                done: false,
+            }
+        }
+
+        fn done(model: &str) -> Self {
+            Self {
+                model: model.into(),
+                text: None,
+                done: true,
+            }
+        }
+    }
+
+    async fn body_text(response: Response) -> String {
+        use http_body_util::BodyExt;
+
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        String::from_utf8(bytes.to_vec()).unwrap()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn streams_each_item_as_a_line_then_one_done_line() {
+        let response = ndjson::<_, Line>("m".into(), vec!["a", "b"], |_| Duration::ZERO);
+
+        assert_eq!(response.headers()[header::CONTENT_TYPE], NDJSON);
+        assert_eq!(
+            body_text(response).await,
+            "{\"model\":\"m\",\"text\":\"a\",\"done\":false}\n\
+             {\"model\":\"m\",\"text\":\"b\",\"done\":false}\n\
+             {\"model\":\"m\",\"text\":null,\"done\":true}\n"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn streams_only_the_done_line_without_items() {
+        let response = ndjson::<_, Line>("m".into(), Vec::new(), |_| Duration::from_secs(5));
+
+        assert_eq!(
+            body_text(response).await,
+            "{\"model\":\"m\",\"text\":null,\"done\":true}\n"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn waits_the_delay_of_each_item_but_not_before_the_done_line() {
+        let start = tokio::time::Instant::now();
+        let response = ndjson::<_, Line>("m".into(), vec!["short", "long"], |item| {
+            if *item == "long" {
+                Duration::from_millis(300)
+            } else {
+                Duration::from_millis(20)
+            }
+        });
+
+        body_text(response).await;
+
+        assert_eq!(start.elapsed(), Duration::from_millis(320));
+    }
 }

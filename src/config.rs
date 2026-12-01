@@ -247,4 +247,64 @@ mod tests {
             "duration must start with a whole number, like 50ms"
         );
     }
+
+    #[test]
+    fn trims_the_port_and_accepts_the_whole_range() {
+        assert_eq!(config_with(&[("PORT", " 8080 ")]).unwrap().port, 8080);
+        assert_eq!(config_with(&[("PORT", "0")]).unwrap().port, 0);
+        assert_eq!(config_with(&[("PORT", "65535")]).unwrap().port, 65535);
+    }
+
+    #[test]
+    fn explains_an_invalid_port() {
+        let error = config_with(&[("PORT", "http")]).unwrap_err();
+
+        assert_eq!(
+            error.to_string(),
+            r#"PORT="http" is not a port number (0-65535)"#
+        );
+        assert!(error.source().is_some());
+    }
+
+    #[test]
+    fn a_models_list_of_only_commas_accepts_no_extra_model() {
+        let config = config_with(&[("OLLAMA_MOCK_MODELS", ", ,,")]).unwrap();
+
+        assert_eq!(config.models, Vec::<String>::new());
+        assert_eq!(config.resolve_model(""), Some("qwen3.5:2b"));
+        assert_eq!(
+            config.resolve_model("hf.co/unsloth/Qwen3.5-2B-GGUF:Q4_K_M"),
+            None
+        );
+    }
+
+    #[test]
+    fn reads_a_bare_number_delay_as_milliseconds() {
+        let config = config_with(&[("OLLAMA_MOCK_TOKEN_DELAY", "25")]).unwrap();
+
+        assert_eq!(config.token_delay, Duration::from_millis(25));
+    }
+
+    #[test]
+    fn reports_the_token_delay_before_the_tool_delay() {
+        let error = config_with(&[
+            ("OLLAMA_MOCK_TOKEN_DELAY", "x"),
+            ("OLLAMA_MOCK_TOOL_DELAY", "y"),
+        ])
+        .unwrap_err();
+
+        assert!(matches!(
+            error,
+            ConfigError::InvalidDuration {
+                variable: "OLLAMA_MOCK_TOKEN_DELAY",
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn defaults_the_version_to_the_crate_version() {
+        assert_eq!(Config::default().version, env!("CARGO_PKG_VERSION"));
+        assert_eq!(Config::default().models.len(), 2);
+    }
 }
